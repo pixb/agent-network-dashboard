@@ -1,10 +1,12 @@
 'use client';
 
 import useSWR from 'swr';
-import { useState } from 'react';
+import { chromeDeferMs, useDeferredKey } from '../lib/chrome-defer';
+import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { parseHubTime } from '../lib/time';
 import { presenceStatus, type SseSessionsMap } from '../lib/presence';
+import { useIdle } from '../lib/use-idle';
 
 interface StatsResponse {
   ok?: boolean;
@@ -35,6 +37,8 @@ const fetcher = async (url: string) => {
  * Never blocks content; sits as a 28px-tall sticky strip above page.
  */
 export function HealthBanner() {
+  // 失败任务横幅是次要信息：首屏先让节点列表拿到连接与主线程，task-stats 等 idle。
+  const idle = useIdle();
   const { data: stats, error: statsErr } = useSWR<StatsResponse>('/api/hub/stats', fetcher, {
     refreshInterval: 15000,
     dedupingInterval: 5000,
@@ -58,8 +62,8 @@ export function HealthBanner() {
   // 只需要「近 24h 失败数」，不需要失败任务本体。
   // 旧实现拉 tasks?status=failed&limit=100（含 result 全文，生产实测约 400 KB），
   // 再在前端按时间过滤计数；现在服务端数好只回一个数字。
-  const { data: failedStat } = useSWR<{ ok: boolean; recent?: number }>(
-    allTimeFailed > 0 ? '/api/hub/task-stats?status=failed&sinceHours=24' : null,
+  const { data: failedStat } = useSWR<{ ok: boolean; recent?: number; truncated?: boolean }>(
+    useDeferredKey(idle && allTimeFailed > 0 ? '/api/hub/task-stats?status=failed&sinceHours=24' : null, chromeDeferMs()),
     fetcher,
     { refreshInterval: 60000, dedupingInterval: 30000, shouldRetryOnError: false },
   );
@@ -68,6 +72,23 @@ export function HealthBanner() {
     if (typeof window === 'undefined') return false;
     return sessionStorage.getItem('anet-hb-dismissed') === '1';
   });
+
+  // `.546`：横幅高度镜像成 --health-banner-h，页面用 100dvh - var(...) 派生最小高度。
+  // 用**回调 ref** 而不是 useEffect：本组件有早期 return（横幅不显示时直接 return null），
+  // 在 return 之后写 hook 会让 hooks 数量随分支变化 —— 上一版就踩了这个，React #310 整页白屏。
+  const bannerRo = useRef<ResizeObserver | null>(null);
+  const attachBanner = useCallback((el: HTMLDivElement | null) => {
+    bannerRo.current?.disconnect();
+    bannerRo.current = null;
+    if (!el) {
+      document.documentElement.style.setProperty('--health-banner-h', '0px');
+      return;
+    }
+    const apply = () => document.documentElement.style.setProperty('--health-banner-h', `${el.offsetHeight || 0}px`);
+    apply();
+    bannerRo.current = new ResizeObserver(apply);
+    bannerRo.current.observe(el);
+  }, []);
 
   if (dismissed) return null;
 
@@ -81,6 +102,9 @@ export function HealthBanner() {
   const presenceBlind = !hubDown && health && presenceStatus(health.sse_sessions, health) === 'blind';
   // Coarse 24h window for the failed-task banner; poll-level freshness.
   const failed = failedStat?.recent ?? 0;
+  // CommHub 单次最多回 200 条任务（limit=500 也只回 200，offset/page 无效）。
+  // 当接口声明窗口被截断时，这个数字只是下界 —— 按确定值展示就是把 "≥162" 说成 "162"。
+  const failedIsLowerBound = failedStat?.truncated === true;
   const fleetEmpty = stats?.nodes?.total === 0;
 
   let kind: 'red' | 'amber' | 'green';
@@ -101,8 +125,10 @@ export function HealthBanner() {
     cta = { label: 'Open Settings', href: '/settings' };
   } else if (failed > 0) {
     kind = 'amber';
-    message = `${failed} task${failed > 1 ? 's' : ''} failed in the last 24h`;
-    cta = { label: 'Review failures', href: '/tasks?status=failed' };
+    message = failedIsLowerBound
+      ? `近 24 小时 ≥${failed} 个任务失败`
+      : `近 24 小时 ${failed} 个任务失败`;
+    cta = { label: '查看失败', href: '/tasks?status=failed' };
   } else if (fleetEmpty) {
     // Round 70 — was "All systems go" before, which is misleading when
     // the fleet is empty. Reuses the green palette (it's not a failure
@@ -135,6 +161,7 @@ export function HealthBanner() {
 
   return (
     <div
+      ref={attachBanner}
       role="status"
       className={`anet-health-banner sticky top-0 z-30 border-b ${styles} pl-14 pr-3 sm:pl-14 sm:pr-6 lg:px-6 py-1.5 text-[12px] flex items-center justify-between gap-3 backdrop-blur-sm`}
     >
@@ -146,7 +173,7 @@ export function HealthBanner() {
         {cta && (
           <Link
             href={cta.href}
-            className="text-[11px] font-medium underline-offset-2 hover:underline opacity-90 hover:opacity-100 hidden sm:inline"
+            className="text-[11px] font-medium underline-offset-2 hover:underline opacity-90 hover:opacity-100 hidden sm:inline relative before:absolute before:inset-y-[-10px] before:inset-x-[-8px] before:content-['']"
           >
             {cta.label} →
           </Link>
@@ -173,7 +200,7 @@ export function HealthBanner() {
             setDismissed(true);
             try { sessionStorage.setItem('anet-hb-dismissed', '1'); } catch {}
           }}
-          aria-label="Dismiss banner"
+          aria-label="关闭提示条"
           className="opacity-60 hover:opacity-100 leading-none px-1.5 text-base relative rounded-md hover:bg-[var(--hover-tint)] before:absolute before:inset-y-[-10px] before:inset-x-[-8px] before:content-['']"
         >
           ×

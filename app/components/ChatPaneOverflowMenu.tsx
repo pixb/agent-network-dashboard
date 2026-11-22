@@ -27,11 +27,18 @@ export interface ChatPaneOverflowMenuProps {
   anchorRef: React.RefObject<HTMLElement | null>;
   onClose: () => void;
   onOpenSettings: () => void;
+  /** 提供时显示「规则文件」项（调用方按 rules_file_capable 决定是否传）。 */
+  onOpenRules?: () => void;
+  /** 提供时显示「技能」项（调用方按 skills_capable 决定是否传）。 */
+  onOpenSkills?: () => void;
+  onOpenLogs?: () => void;
+  onOpenFiles?: () => void;
+  onOpenSecrets?: () => void;
 }
 
 const EDGE = 8;
 
-export function ChatPaneOverflowMenu({ alias, anchorRef, onClose, onOpenSettings }: ChatPaneOverflowMenuProps) {
+export function ChatPaneOverflowMenu({ alias, anchorRef, onClose, onOpenSettings, onOpenRules, onOpenSkills, onOpenLogs, onOpenFiles, onOpenSecrets }: ChatPaneOverflowMenuProps) {
   // 菜单在 DOM 末尾（portal），打开后焦点若不进来，键盘用户要 Tab 穿过整页才能到达。
   // 按 role=menu 的标准模式：打开聚焦第一项，↑/↓ 循环，Esc 关闭并归还焦点。
   useReturnFocus();
@@ -123,7 +130,7 @@ export function ChatPaneOverflowMenu({ alias, anchorRef, onClose, onOpenSettings
       data-flipped-y={pos.flippedY ? 'true' : undefined}
       data-flipped-x={pos.flippedX ? 'true' : undefined}
       style={{ position: 'fixed', top: pos.top, left: pos.left, width: 200, zIndex: 200 }}
-      className="rounded-md border border-[var(--col-line-strong)] bg-[var(--menu-bg)] py-1 text-[12px] text-gray-100"
+      className="rounded-lg border border-[var(--col-line-strong)] bg-[var(--menu-bg)] py-1 text-[12px] text-gray-100"
     >
       <MenuItem
         testid="chat-pane-overflow-pin"
@@ -138,6 +145,46 @@ export function ChatPaneOverflowMenu({ alias, anchorRef, onClose, onOpenSettings
       >
         {t('查看任务', 'View tasks')}
       </MenuItemLink>
+      {onOpenSkills && (
+        <MenuItem
+          testid="chat-pane-skills"
+          onClick={() => { onOpenSkills(); onClose(); }}
+        >
+          {t('技能', 'Skills')}
+        </MenuItem>
+      )}
+      {onOpenLogs && (
+        <MenuItem
+          testid="chat-pane-logs"
+          onClick={() => { onOpenLogs(); onClose(); }}
+        >
+          {t('运行日志', 'Run log')}
+        </MenuItem>
+      )}
+      {onOpenFiles && (
+        <MenuItem
+          testid="chat-pane-files"
+          onClick={() => { onOpenFiles(); onClose(); }}
+        >
+          {t('项目文件夹', 'Workdir')}
+        </MenuItem>
+      )}
+      {onOpenSecrets && (
+        <MenuItem
+          testid="chat-pane-secrets"
+          onClick={() => { onOpenSecrets(); onClose(); }}
+        >
+          {t('密钥名称', 'Secret names')}
+        </MenuItem>
+      )}
+      {onOpenRules && (
+        <MenuItem
+          testid="chat-pane-rules"
+          onClick={() => { onOpenRules(); onClose(); }}
+        >
+          {t('规则文件', 'Rules file')}
+        </MenuItem>
+      )}
       <MenuItem
         testid="chat-pane-settings"
         onClick={() => { onOpenSettings(); onClose(); }}

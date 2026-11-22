@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, memo } from 'react';
+import { SESSION_STATUS_LABEL } from '../lib/status';
 import Link from 'next/link';
 import { Session } from './types';
 import { timeAgo } from './utils';
@@ -8,7 +9,12 @@ import { AliasAvatar } from './AliasAvatar';
 import { useHasDraft } from '../lib/chat-drafts';
 import { useMuted } from '../lib/chat-mute';
 import { usePinned } from '../lib/chat-pin';
-import { NodeSettingsPanel } from './NodeSettingsPanel';
+import dynamic from 'next/dynamic';
+// 同上：仅在打开设置时需要，避免参与首屏水合。
+const NodeSettingsPanel = dynamic(
+  () => import('./NodeSettingsPanel').then((m) => ({ default: m.NodeSettingsPanel })),
+  { ssr: false },
+);
 import { t } from '../lib/ui-lang';
 
 interface AgentCardProps {
@@ -69,7 +75,10 @@ function AgentCardInner({ session: s, hasSse, sseCount, onChat, unreadCount = 0 
       className={`anet-agent-card group relative block rounded-xl border p-3 sm:p-4 transition-all duration-300 cursor-pointer hover:-translate-y-0.5 ${
         hasSse
           ? `bg-[#161618] border-[#26262b] hover:border-cyan-500/30 hover:shadow-lg ${cfg.glow}`
-          : 'bg-[#111113] border-[#1c1c1f] opacity-40'
+          // `.580`：离线卡不再整块 opacity-40。实测离线卡里的名字/状态/时间
+          // 对比度只有 1.85–2.56:1（判据 4.5），在浅色与暗色主题下都读不清。
+          // 与 `.533` 服务器抽屉同法：去掉整块透明度，用虚线描边 + 更暗底色表达"离线"。
+          : 'bg-[#0e0e10] border-[#1c1c1f] border-dashed'
       }`}
     >
       {/* Header: avatar + name + status. Avatar carries the alias→hue map
@@ -103,7 +112,7 @@ function AgentCardInner({ session: s, hasSse, sseCount, onChat, unreadCount = 0 
         </div>
         <div className="flex items-center gap-1 shrink-0">
           <span className={`text-[11px] px-2 py-0.5 rounded-md border ${cfg.bg} ${cfg.text}`}>
-            {hasSse ? s.status : 'offline'}
+            {hasSse ? (SESSION_STATUS_LABEL[s.status] || s.status) : SESSION_STATUS_LABEL.offline}
           </span>
           {/* #260: per-node ⋮ menu → settings panel. The card is a <Link>,
               so stop the click from navigating / opening chat. Opens a
@@ -117,7 +126,7 @@ function AgentCardInner({ session: s, hasSse, sseCount, onChat, unreadCount = 0 
               e.stopPropagation();
               setSettingsOpen(true);
             }}
-            className="inline-flex h-7 w-7 items-center justify-center -mr-1 rounded-md text-gray-500 hover:text-[var(--fg)] hover:bg-[var(--hover-tint)] transition-colors"
+            className="inline-flex h-7 w-7 items-center justify-center -mr-1 rounded-lg text-gray-500 hover:text-[var(--fg)] hover:bg-[var(--hover-tint)] transition-colors"
           >
             <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden>
               <circle cx="12" cy="5" r="1.6" />
@@ -161,7 +170,7 @@ function AgentCardInner({ session: s, hasSse, sseCount, onChat, unreadCount = 0 
       {s.progress > 0 && (
         <div className="hidden sm:block mt-3">
           <div className="flex justify-between text-[11px] mb-1">
-            <span className="text-gray-600">Progress</span>
+            <span className="text-gray-600">进度</span>
             <span className={cfg.text}>{s.progress}%</span>
           </div>
           <div className="w-full bg-gray-800 rounded-full h-1.5 overflow-hidden">
@@ -198,11 +207,11 @@ function AgentCardInner({ session: s, hasSse, sseCount, onChat, unreadCount = 0 
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
               </svg>
-              <span className="hidden sm:inline text-[11px]">Chat</span>
+              <span className="hidden sm:inline text-[11px]">对话</span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 text-gray-600 group-hover:text-gray-400 transition-colors" aria-hidden>
-              <span className="hidden sm:inline text-[11px]">Details</span>
+              <span className="hidden sm:inline text-[11px]">详情</span>
               <svg className="w-3 h-3 transition-transform group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M9 18l6-6-6-6" />
               </svg>

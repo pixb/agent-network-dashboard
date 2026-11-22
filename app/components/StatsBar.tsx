@@ -53,17 +53,19 @@ export function StatsBar({ online, working, total, presenceUnknown = false }: St
         <div className="anet-stat-strip flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-500 border-t border-b border-[#26262b] py-2">
           <span className="inline-flex items-center gap-1.5">
             <span aria-hidden className="inline-block w-1.5 h-1.5 rounded-full bg-gray-600" />
-            <span className="text-gray-300 tabular-nums">{onlineDisplay}</span> online
+            <span className="text-gray-300 tabular-nums">{onlineDisplay}</span> 在线
           </span>
           <span className="text-gray-700">·</span>
           <span className="inline-flex items-center gap-1.5">
             <span aria-hidden className="inline-block w-1.5 h-1.5 rounded-full bg-gray-600" />
-            <span className="text-gray-300 tabular-nums">0</span> working
+            {/* `.599`：presenceUnknown（Hub 不可达 / 被 blind）时，"0 运行中""0 registered"
+                是把未知说成 0 —— 与同一行已改成 '?' 的「在线」自相矛盾。三格必须同口径。 */}
+            <span className="text-gray-300 tabular-nums">{presenceUnknown ? '?' : working}</span> 运行中
           </span>
           <span className="text-gray-700">·</span>
           <span className="inline-flex items-center gap-1.5">
             <span aria-hidden className="inline-block w-1.5 h-1.5 rounded-full bg-gray-600" />
-            <span className="text-gray-300 tabular-nums">0</span> registered
+            <span className="text-gray-300 tabular-nums">{presenceUnknown ? '?' : total}</span> registered
           </span>
         </div>
       ) : (
@@ -75,25 +77,25 @@ export function StatsBar({ online, working, total, presenceUnknown = false }: St
         <div className="sm:hidden anet-stat-strip flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-500 border-t border-b border-[#26262b] py-2">
           <span className="inline-flex items-center gap-1.5">
             <span aria-hidden className={`inline-block w-1.5 h-1.5 rounded-full ${presenceUnknown ? 'bg-gray-500' : 'bg-green-400'}`} />
-            <span className="text-gray-200 tabular-nums">{onlineDisplay}</span> online
+            <span className="text-gray-200 tabular-nums">{onlineDisplay}</span> 在线
           </span>
           {working > 0 && (
             <>
               <span className="text-gray-700">·</span>
               <span className="inline-flex items-center gap-1.5">
                 <span aria-hidden className="inline-block w-1.5 h-1.5 rounded-full bg-green-400 anet-brand-pulse" />
-                <span className="text-gray-200 tabular-nums">{working}</span> working
+                <span className="text-gray-200 tabular-nums">{working}</span> 运行中
               </span>
             </>
           )}
           <span className="text-gray-700">·</span>
           <span className="inline-flex items-center gap-1.5">
             <span aria-hidden className="inline-block w-1.5 h-1.5 rounded-full bg-gray-600" />
-            <span className="text-gray-200 tabular-nums">{offlineDisplay}</span> offline
+            <span className="text-gray-200 tabular-nums">{offlineDisplay}</span> 离线
           </span>
           <span className="text-gray-700">·</span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="text-gray-200 tabular-nums">{total}</span> total
+            <span className="text-gray-200 tabular-nums">{total}</span> 总计
           </span>
         </div>
         {/* Populated state, sm: up. #217 S2 (less is more): the Working
@@ -102,27 +104,27 @@ export function StatsBar({ online, working, total, presenceUnknown = false }: St
         <div className={`hidden sm:grid gap-3 ${working > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
           <StatCard
             value={onlineDisplay}
-            label="Online"
-            sub={presenceUnknown ? 'presence unavailable' : `${onlinePercent}% of fleet`}
+            label="在线"
+            sub={presenceUnknown ? '在线状态不可用' : `占全队 ${onlinePercent}%`}
             color={presenceUnknown ? 'text-gray-400' : 'text-green-400'}
           />
           {working > 0 && (
             <StatCard
               value={working}
-              label="Working"
-              sub={!presenceUnknown && online > 0 ? `${Math.round((working / online) * 100)}% utilization` : '--'}
+              label="工作中"
+              sub={!presenceUnknown && online > 0 ? `利用率 ${Math.round((working / online) * 100)}%` : '--'}
               color="text-cyan-400"
             />
           )}
           <StatCard
             value={offlineDisplay}
-            label="Offline"
-            sub={presenceUnknown ? 'presence unavailable' : (total - online === 0 ? 'All systems go' : `${total - online} disconnected`)}
+            label="离线"
+            sub={presenceUnknown ? '在线状态不可用' : (total - online === 0 ? 'All systems go' : `${total - online} disconnected`)}
             color="text-gray-400"
           />
           <StatCard
             value={total}
-            label="Total"
+            label="总数"
             sub="Registered nodes"
             color="text-white"
           />

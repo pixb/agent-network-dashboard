@@ -250,7 +250,7 @@ function AvatarSection({ alias }: { alias: string }) {
             disabled={!hasNodeRow}
             placeholder="图片 URL（留空恢复默认）"
             data-testid="avatar-url-input"
-            className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed"
+            className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed"
           />
           <div className="flex items-center gap-2">
             <button
@@ -258,7 +258,7 @@ function AvatarSection({ alias }: { alias: string }) {
               disabled={!hasNodeRow || !dirty || saveState === 'saving'}
               onClick={() => save(draft)}
               data-testid="avatar-save"
-              className="rounded-md border border-[var(--accent)]/40 bg-[var(--accent)]/15 px-2.5 py-1 text-[11px] text-[var(--accent-text)] hover:bg-[var(--accent)]/25 disabled:opacity-40"
+              className="rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/15 px-2.5 py-1 text-[11px] text-[var(--accent-text)] hover:bg-[var(--accent)]/25 disabled:opacity-40"
             >
               {saveState === 'saving' ? '保存中…' : '保存'}
             </button>
@@ -267,7 +267,7 @@ function AvatarSection({ alias }: { alias: string }) {
                 type="button"
                 onClick={() => { setDraft(''); void save(''); }}
                 data-testid="avatar-clear"
-                className="rounded-md border border-[var(--border)] px-2.5 py-1 text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
               >
                 恢复默认
               </button>
@@ -283,6 +283,17 @@ function AvatarSection({ alias }: { alias: string }) {
         </div>
       </div>
     </section>
+  );
+}
+
+/** Label + control row. 与 InfoRow 同一套 padding/gap/字号——
+ *  同一个列表里不允许手写第二套行结构（否则 py-1.5 vs py-2、gap-3 vs gap-2 摆一起就被看出来）。 */
+function InfoRowControl({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-3 py-1.5 text-[12px]">
+      <span className="text-[var(--fg-muted)] shrink-0" title={hint}>{label}</span>
+      <span className="flex items-center gap-2">{children}</span>
+    </div>
   );
 }
 
@@ -303,7 +314,7 @@ function StubField({ label, value }: { label: string; value?: string }) {
       <span className="text-[11px] text-[var(--fg-muted)]">{label}</span>
       <input
         type="text" disabled readOnly value={value ?? ''} placeholder="未配置"
-        className="mt-0.5 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] cursor-not-allowed disabled:opacity-100"
+        className="mt-0.5 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] cursor-not-allowed disabled:opacity-100"
       />
     </label>
   );
@@ -336,7 +347,7 @@ function Select({ label, value, options, onChange }: { label: string; value: str
       <select
         value={value}
         onChange={e => onChange(e.target.value)}
-        className="mt-0.5 w-full appearance-none rounded-md border border-[var(--border)] bg-[var(--bg-secondary)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] hover:border-[var(--border-hover)] focus:border-[var(--accent)] focus:outline-none"
+        className="mt-0.5 w-full appearance-none rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] hover:border-[var(--border-hover)] focus:border-[var(--accent)] focus:outline-none"
       >
         {options.map(o => <option key={o} value={o}>{o}</option>)}
       </select>
@@ -355,7 +366,7 @@ function NumberField({ label, value, onChange, placeholder }: { label: string; v
         value={value}
         placeholder={placeholder ?? '默认'}
         onChange={e => onChange(e.target.value)}
-        className="mt-0.5 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none"
+        className="mt-0.5 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none"
       />
     </label>
   );
@@ -375,6 +386,83 @@ export function NodeSettingsPanel({ session: s, onClose, positioning = 'fixed' }
    *  the app stays interactive. */
   positioning?: 'fixed' | 'absolute';
 }) {
+  // 权限模式展示：与 AvatarSection 共用同一个 SWR 缓存（lite nodes），不额外发请求。
+  const { attrsByAlias, controllableByAlias, nodesLoaded } = useNodeLifecycle();
+  // `.647`：同一事实的第二处入口。⋮ 菜单已在 `.646` 按节点判断可托管性；
+  // 这里（会话设置 → 节点操作）此前只看 hub 全局能力，仍会对 299 个未托管节点给出「重启节点」。
+  // undefined（旧接口/未知）保持原行为，不擅自禁用。
+  // `.648`：但"未知"有两种。列表还没回来时的 undefined 不能当成"可控制"——线上实测
+  // 面板打开后约 3.5 秒里按钮是可点的，点了必然失败。此时禁用并如实说"读取中"。
+  const canControl = controllableByAlias[s.alias];
+  const controlUnknown = canControl === undefined && !nodesLoaded;
+  // 权限模式写入（.447）：只在 viewer_can.permission_mode 为真时给下拉。
+  // 失败必须如实回显原因（Hub 的 invalid_permission_mode / permission_denied 都是可解释的），
+  // 不允许「看起来改了」——成功后由 SWR 刷新回读真实值。
+  const [permBusy, setPermBusy] = useState(false);
+  const [permMsg, setPermMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  // 已提交但 SWR 还没回读到的目标值：期间下拉显示它，避免「选完立刻弹回旧值」。
+  // SWR 的 refreshInterval 是 5000ms，不做这一层最长会有 5 秒的「文案说改了、控件没改」。
+  // 记 observed0（提交前的观测值）而不是只记目标值：清除判据是「观测值变了」，
+  // 这样 Hub 对 mode 做归一化/新增取值时，pending 也会被清掉——
+  // 否则 pending 会一直挂着一个 Hub 并不处于的状态（比弹回更糟）。
+  const [permPending, setPermPending] = useState<{ mode: string; observed0: string } | null>(null);
+  const permObserved = attrsByAlias[s.alias]?.permission_mode ?? null;
+  const permLabel = (m: string) => (m === 'readonly' ? '只读' : m === 'restricted' ? '受限' : '正常');
+  // 回读一旦变化：清 pending，并把文案从「等待回读确认」收敛为「已生效：X」。
+  // 不收敛的话，成功之后那句「等待回读确认」会永久留在页面上冒充实时状态——
+  // 用户会怀疑到底改没改成，而他其实已经成功了（三态纪律：文案也必须收敛）。
+  useEffect(() => {
+    if (!permPending) return;
+    // 三态收敛（缺一个都会挂死或误记功）：
+    //   a) 观测值变成「我提交的那个」        → 已生效：X
+    //   b) 观测值变了但不是「我提交的那个」  → 已被其他改动覆盖为 X（不替别人记功）
+    //   c) 15s 内观测值一直没变             → 未确认，请刷新重试（「不确定」必须能显示出来）
+    if (permObserved !== permPending.observed0) {
+      setPermPending(null);
+      if (permObserved === permPending.mode) {
+        setPermMsg({ kind: 'ok', text: `已生效：${permLabel(permPending.mode)}` });
+      } else {
+        setPermMsg({
+          kind: 'err',
+          text: `已被其他改动覆盖为「${permLabel(permObserved ?? '')}」（请刷新核对）`,
+        });
+      }
+      return;
+    }
+    const timer = setTimeout(() => {
+      setPermMsg({ kind: 'err', text: '未确认：界面未收到新值，请刷新重试' });
+      setPermPending(null);
+    }, 15000);
+    return () => clearTimeout(timer);
+  }, [permObserved, permPending]);
+  const changePermissionMode = async (alias: string, mode: string) => {
+    // 状态门挡在函数里，不只挡在控件上：键盘 Enter / 快速连选都可能绕过 disabled。
+    if (permBusy) return;
+    const observed0 = attrsByAlias[alias]?.permission_mode ?? 'normal';
+    setPermBusy(true);
+    setPermMsg(null);
+    setPermPending({ mode, observed0 });
+    try {
+      const res = await fetch(`/api/hub/nodes/${encodeURIComponent(alias)}/permission-mode`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { ok?: boolean; permission_mode?: string; message?: string };
+      if (!res.ok || body.ok === false) {
+        setPermPending(null);
+        setPermMsg({ kind: 'err', text: body.message || `HTTP ${res.status}` });
+        return;
+      }
+      setPermMsg({ kind: 'ok', text: `已切换为「${permLabel(body.permission_mode ?? mode)}」（等待回读确认）` });
+    } catch {
+      // 网络层失败与「Hub 拒绝」要分开说：前者不能让人以为权限被改了
+      setPermPending(null);
+      setPermMsg({ kind: 'err', text: '网络异常，请重试（权限模式未改变）' });
+    } finally {
+      setPermBusy(false);
+    }
+  };
   useReturnFocus();
   const runtime = s.runtime || '—';
   const initialModel = s.model || s.agent || '';
@@ -714,6 +802,8 @@ export function NodeSettingsPanel({ session: s, onClose, positioning = 'fixed' }
 
   async function handleRestart() {
     if (lcBusy) return;
+    // `.648`：可托管性未知时按钮已禁用；这里再挡一层，避免键盘/程序化触发绕过。
+    if (canControl === false || controlUnknown) return;
     if (typeof window !== 'undefined' && !window.confirm(`重启节点「${s.alias}」？当前会话会中断，节点将以现有配置重新启动。`)) return;
     setLcBusy(true);
     setLcResult({ tone: 'info', text: '重启指令下发中…' });
@@ -793,7 +883,7 @@ export function NodeSettingsPanel({ session: s, onClose, positioning = 'fixed' }
             <div className="text-sm font-semibold text-[var(--fg)] truncate" title={s.alias}>{s.alias}</div>
             <div className="text-[11px] text-[var(--fg-muted)]">节点设置</div>
           </div>
-          <button onClick={onClose} aria-label="关闭设置" className="inline-flex h-9 w-9 items-center justify-center text-[var(--fg-muted)] hover:text-[var(--fg)] rounded-md hover:bg-[var(--hover-tint)]">
+          <button onClick={onClose} aria-label="关闭设置" className="inline-flex h-9 w-9 items-center justify-center text-[var(--fg-muted)] hover:text-[var(--fg)] rounded-lg hover:bg-[var(--hover-tint)]">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -810,6 +900,42 @@ export function NodeSettingsPanel({ session: s, onClose, positioning = 'fixed' }
               <InfoRow label="所属 network" value={s.network_id || '—'} />
               <InfoRow label="当前 session" value={s.session_id || '—'} />
               <InfoRow label="在线状态" value={s.status || '—'} />
+              {(() => {
+                const p = attrsByAlias[s.alias];
+                if (!p?.permission_mode) return <InfoRow label="权限模式" value="—" />;
+                if (!p.can_edit_permission) {
+                  return (
+                    <InfoRow
+                      label="权限模式"
+                      value={`${permLabel(p.permission_mode)}（仅节点主人 / 网络管理员可改）`}
+                    />
+                  );
+                }
+                const shown = permPending?.mode ?? p.permission_mode;
+                return (
+                  <InfoRowControl label="权限模式" hint="仅节点主人 / 网络管理员可改">
+                    <select
+                      data-testid="permission-mode-select"
+                      value={shown}
+                      disabled={permBusy}
+                      onChange={(e) => void changePermissionMode(s.alias, e.target.value)}
+                      className="h-[22px] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 leading-none text-[12px] text-[var(--fg)] disabled:opacity-50"
+                    >
+                      <option value="normal">正常</option>
+                      <option value="readonly">只读</option>
+                      <option value="restricted">受限</option>
+                    </select>
+                  </InfoRowControl>
+                );
+              })()}
+              {permMsg && (
+                <div
+                  data-testid="permission-mode-msg"
+                  className={`px-3 py-1.5 text-[11px] ${permMsg.kind === 'ok' ? 'text-[var(--success)]' : 'text-[var(--danger)]'}`}
+                >
+                  {permMsg.text}
+                </div>
+              )}
             </div>
           </section>
 
@@ -823,7 +949,7 @@ export function NodeSettingsPanel({ session: s, onClose, positioning = 'fixed' }
             <div className="space-y-2.5">
               <div>
                 <span className="text-[11px] text-[var(--fg-muted)]">Runtime（只读）</span>
-                <div className="mt-0.5 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg-muted)] font-mono">{runtime}</div>
+                <div className="mt-0.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg-muted)] font-mono">{runtime}</div>
               </div>
               {modelOptions.length > 1 ? (
                 <Select label="模型 / Preset" value={model} options={modelOptions} onChange={v => { setModel(v); setDirty(true); }} />
@@ -833,7 +959,7 @@ export function NodeSettingsPanel({ session: s, onClose, positioning = 'fixed' }
                   <input
                     type="text" value={model} onChange={e => { setModel(e.target.value); setDirty(true); }}
                     placeholder="未配置"
-                    className="mt-0.5 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none"
+                    className="mt-0.5 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none"
                   />
                 </label>
               )}
@@ -983,9 +1109,11 @@ export function NodeSettingsPanel({ session: s, onClose, positioning = 'fixed' }
             <button
               type="button"
               onClick={handleRestart}
-              disabled={lcBusy}
+              disabled={lcBusy || canControl === false || controlUnknown}
+              title={canControl === false ? '该节点未由 daemon 托管，无法在这里重启'
+                : controlUnknown ? '正在读取该节点是否由 daemon 托管…' : undefined}
               className={`flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-[12px] font-medium transition-colors ${
-                lcBusy
+                lcBusy || canControl === false || controlUnknown
                   ? 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--fg-dim)] cursor-not-allowed'
                   : 'border-amber-700/50 bg-[var(--warning)]/15/15 text-[var(--warning)] hover:bg-[var(--warning)]/15/25'
               }`}
@@ -996,7 +1124,8 @@ export function NodeSettingsPanel({ session: s, onClose, positioning = 'fixed' }
                   <path className="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
                 </svg>
               )}
-              重启节点
+              {controlUnknown ? '正在读取可托管状态…'
+                : canControl === false ? '需在所在机器上手动重启（未由 daemon 托管）' : '重启节点'}
             </button>
             {lcResult && (() => {
               const tone = lcResult.tone === 'ok' ? 'border-green-800/50 bg-green-900/15 text-[var(--success)]'
@@ -1026,7 +1155,7 @@ export function NodeSettingsPanel({ session: s, onClose, positioning = 'fixed' }
                     onChange={e => setRenameVal(e.target.value)}
                     placeholder={s.alias}
                     disabled={lcBusy}
-                    className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] placeholder:text-[var(--fg-dim)] focus:border-cyan-500/50 focus:outline-none"
+                    className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] placeholder:text-[var(--fg-dim)] focus:border-cyan-500/50 focus:outline-none"
                   />
                   <button
                     type="button"
@@ -1060,7 +1189,7 @@ export function NodeSettingsPanel({ session: s, onClose, positioning = 'fixed' }
                         setLcBusy(false);
                       }
                     }}
-                    className="shrink-0 rounded-md border border-cyan-700/50 bg-cyan-900/20 px-3 py-1.5 text-[12px] text-[var(--accent-text)] transition-colors hover:bg-cyan-900/35 disabled:cursor-not-allowed disabled:border-[var(--border)] disabled:bg-[var(--bg-elevated)] disabled:text-[var(--fg-dim)]"
+                    className="shrink-0 rounded-lg border border-cyan-700/50 bg-cyan-900/20 px-3 py-1.5 text-[12px] text-[var(--accent-text)] transition-colors hover:bg-cyan-900/35 disabled:cursor-not-allowed disabled:border-[var(--border)] disabled:bg-[var(--bg-elevated)] disabled:text-[var(--fg-dim)]"
                   >
                     重命名
                   </button>

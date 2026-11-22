@@ -74,6 +74,77 @@ function renderHighlighted(content: string | undefined, search: string) {
   return <>{text.slice(0, idx)}<mark className="bg-yellow-500/30 text-yellow-200 rounded px-0.5">{text.slice(idx, idx + q.length)}</mark>{text.slice(idx + q.length)}</>;
 }
 
+// `.528`：超长消息默认折叠。
+// 会话里一条 3000 字的消息会把整屏占满，滚动时前后文完全丢失；
+// 折叠阈值用"实测高度"而不是字数（中英混排、换行、窄屏差异太大）。
+// 判据：正文高度 > 阈值才折叠，并提供展开/收起。
+//
+// `.532`：阈值改成**跟视口高度走**。固定 420px 在横屏手机（844×390）上几乎占满整屏，
+// 折叠了等于没折叠；现在取 min(420, 视口高 × 0.5)，下限 200：
+//   390 高（横屏）→ 200px（约 51%）
+//   844 高（竖屏）→ 420px
+//   1000 高（桌面）→ 420px
+const BODY_CLAMP_MAX = 420;
+const BODY_CLAMP_MIN = 200;
+
+function clampLimitForViewportHeight(h: number) {
+  return Math.max(BODY_CLAMP_MIN, Math.min(BODY_CLAMP_MAX, Math.round(h * 0.5)));
+}
+
+function MessageBody({ content, search }: { content?: string; search: string }) {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  // 服务端渲染时拿不到 innerHeight，先用上限；挂载后按真实视口收紧。
+  const [clampPx, setClampPx] = useState(BODY_CLAMP_MAX);
+
+  useEffect(() => {
+    const sync = () => setClampPx(clampLimitForViewportHeight(window.innerHeight));
+    sync();
+    window.addEventListener('resize', sync);
+    return () => window.removeEventListener('resize', sync);
+  }, []);
+
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    // 折叠态下 maxHeight 也不影响 scrollHeight，所以量到的始终是全文高度
+    setOverflowing(el.scrollHeight > clampPx + 32);
+  }, [content, search, clampPx]);
+
+  const clamped = overflowing && !expanded;
+  return (
+    <div>
+      <div
+        ref={bodyRef}
+        className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm leading-snug sm:leading-relaxed text-[var(--fg)]"
+        style={clamped ? {
+          maxHeight: clampPx,
+          overflow: 'hidden',
+          // 用遮罩淡出而不是渐变层：气泡底色有收/发两种，遮罩与底色无关
+          WebkitMaskImage: 'linear-gradient(to bottom, #000 72%, transparent 100%)',
+          maskImage: 'linear-gradient(to bottom, #000 72%, transparent 100%)',
+        } : undefined}
+        data-msg-body-clamped={clamped ? 'true' : 'false'}
+      >
+        {renderHighlighted(content, search)}
+      </div>
+      {overflowing && (
+        <button
+          type="button"
+          onClick={() => setExpanded(v => !v)}
+          aria-expanded={expanded}
+          className="mt-1 -ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)]/10"
+          data-msg-body-toggle={expanded ? 'collapse' : 'expand'}
+        >
+          {expanded ? t('收起', 'Collapse') : t('展开全文', 'Show all')}
+          <span aria-hidden="true">{expanded ? '↑' : '↓'}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
 // #217 M5 (Vincent tg 655/656, same directive as chat M4): don't pull the
 // full history on every 5s poll. Open with the newest page only and grow
 // the window when the user explicitly asks for older messages.
@@ -81,7 +152,7 @@ const HISTORY_PAGE = 30;
 
 export default function MessagesPage() {
   const [histLimit, setHistLimit] = useState(HISTORY_PAGE);
-  const { messages, isLoading, error, mutate } = useMessages(histLimit);
+  const { messages, isLoading, loaded: messagesLoaded, error, mutate } = useMessages(histLimit);
   // Only the unread count is read here; the list itself lives on /messages/inbox.
   const { rows: inboxUnacked } = useUserInbox({ limit: 50, unackedOnly: true });
   const inboxUnread = countUnreadUserInbox(inboxUnacked);
@@ -172,7 +243,7 @@ export default function MessagesPage() {
   }, [filtered]);
 
   return (
-    <div data-testid="messages-shell" className="min-h-screen bg-[var(--col-chat)] text-[var(--fg)] p-4 sm:p-6">
+    <div data-testid="messages-shell" className="min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] bg-[var(--col-chat)] text-[var(--fg)] p-4 sm:p-6">
       {/* #209 R31 (mobile vertical rhythm — same pattern as R28/R30):
           header row + quick-from chips row both mb-6 → mb-4 sm:mb-6.
           #209 R33: header restructured to mirror /nodes R32 — title
@@ -181,7 +252,7 @@ export default function MessagesPage() {
           collapsible row below. */}
       <div className="flex items-center gap-4 mb-4 sm:mb-6">
         <div className="flex items-center gap-3 min-w-0 flex-1">
-          <h1 className="text-2xl font-bold text-[var(--fg)] lg:ml-0 ml-10">Messages</h1>
+          <h1 className="text-2xl font-bold text-[var(--fg)] lg:ml-0 ml-10">消息</h1>
           {/* Round 89: filter-aware chip. When search/type filter is active
               the visible rows are filtered.length; the total loaded is
               messages.length (the M5 lazy window, newest histLimit). Show
@@ -189,9 +260,16 @@ export default function MessagesPage() {
               hiding. Same pattern as r88 /tasks chip. */}
           <span
             className="text-xs bg-blue-900/30 text-blue-400 px-2 py-0.5 rounded-full border border-blue-800/30 tabular-nums shrink-0"
-            title={filtered.length < timeline.length ? `Showing ${filtered.length} of ${timeline.length} rows (network messages + your inbox)` : undefined}
+            title={!messagesLoaded
+              ? '正在读取消息'
+              : filtered.length < timeline.length ? `Showing ${filtered.length} of ${timeline.length} rows (network messages + your inbox)` : undefined}
           >
-            {filtered.length < timeline.length ? `${filtered.length} / ${timeline.length}` : timeline.length}
+            {/* `.615`：用 loaded 而不是 isLoading —— SSR 首帧 isLoading=false、data 为空，
+                只判 isLoading 会先渲染 "0"（探针实测序列 0 → — → 30）。
+                我方 pixb：总数用 timeline（含合并进来的 inbox 行），不是裸 messages。 */}
+            {!messagesLoaded
+              ? '—'
+              : filtered.length < timeline.length ? `${filtered.length} / ${timeline.length}` : timeline.length}
           </span>
           {inboxInTimeline > 0 && (
             <span
@@ -227,7 +305,7 @@ export default function MessagesPage() {
               }}
               className="text-xs text-[var(--fg-muted)] hover:text-[var(--fg)] border border-[var(--border)]/50 px-2.5 py-1 rounded-lg transition-colors shrink-0"
             >
-              Export MD
+              导出 MD
             </button>
           )}
         </div>
@@ -251,7 +329,7 @@ export default function MessagesPage() {
           onChange={e => setFilterType(e.target.value)}
           className="bg-[var(--bg-secondary)] border border-[var(--border)] rounded-lg px-3 py-2 text-base sm:text-sm text-[var(--fg)] focus:border-blue-500/50 focus:outline-none"
         >
-          <option value="">All types</option>
+          <option value="">全部类型</option>
           <option value="task">task</option>
           <option value="message">message</option>
           <option value="broadcast">broadcast</option>
@@ -263,8 +341,8 @@ export default function MessagesPage() {
         <div className="flex rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] p-0.5">
           {(['timeline', 'grouped'] as const).map(mode => (
             <button key={mode} type="button" onClick={() => setViewMode(mode)}
-              className={`rounded-md px-2.5 py-1.5 text-xs transition-colors ${viewMode === mode ? 'bg-[var(--accent)]/10 text-[var(--accent-text)]' : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'}`}>
-              {mode === 'timeline' ? 'Timeline' : 'Grouped'}
+              className={`rounded-lg px-2.5 py-1.5 text-xs transition-colors ${viewMode === mode ? 'bg-[var(--accent)]/10 text-[var(--accent-text)]' : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'}`}>
+              {mode === 'timeline' ? '时间线' : '分组'}
             </button>
           ))}
         </div>
@@ -274,7 +352,7 @@ export default function MessagesPage() {
             debug ? 'bg-yellow-500/10 text-yellow-300 border-yellow-500/20' : 'text-[var(--fg-muted)] border-[var(--border)]/50 hover:text-[var(--fg)]'
           }`}
         >
-          {debug ? 'Debug ON' : 'Debug'}
+          {debug ? '调试（开）' : '调试'}
         </button>
       </div>
       )}
@@ -322,7 +400,7 @@ export default function MessagesPage() {
             disabled={loadingOlder}
             className="rounded-full border border-[var(--border)] bg-[var(--bg-secondary)] px-4 py-1.5 text-xs text-[var(--fg-muted)] transition-colors hover:text-[var(--fg)] disabled:opacity-50"
           >
-            {loadingOlder ? 'Loading…' : '↑ Load earlier messages'}
+            {loadingOlder ? '加载中…' : '↑ 加载更早的消息'}
           </button>
         </div>
       )}
@@ -335,7 +413,7 @@ export default function MessagesPage() {
           <button
             type="button"
             onClick={() => mutate()}
-            className="shrink-0 rounded-md px-2 py-1 text-[var(--hl)] hover:bg-[var(--hover-tint)]"
+            className="shrink-0 rounded-lg px-2 py-1 text-[var(--hl)] hover:bg-[var(--hover-tint)]"
           >
             重试
           </button>
@@ -355,7 +433,7 @@ export default function MessagesPage() {
           <button
             type="button"
             onClick={() => mutate()}
-            className="mt-3 rounded-md bg-[var(--bg-elevated)] px-3 py-1.5 text-xs text-[var(--fg)] hover:bg-[var(--hover-tint)]"
+            className="mt-3 rounded-lg bg-[var(--bg-elevated)] px-3 py-1.5 text-xs text-[var(--fg)] hover:bg-[var(--hover-tint)]"
           >
             重试
           </button>
@@ -428,7 +506,7 @@ export default function MessagesPage() {
                   <div className={samePrev ? 'mt-0.5 sm:mt-1' : 'mt-2 sm:mt-3'}>
                     <div className="rounded-2xl border border-white/[0.06] border-l-2 border-l-[var(--hl)] bg-[var(--bubble-in)] px-3 py-2 sm:px-4 sm:py-3 shadow-sm w-full">
                       <div className="mb-1 sm:mb-2 flex flex-wrap items-center gap-2">
-                        <span className={`text-xs px-2 py-0.5 rounded-md border ${TYPE_COLORS[message.type || ''] || 'bg-gray-500/10 text-[var(--fg-muted)] border-gray-500/20'}`}>
+                        <span className={`text-xs px-2 py-0.5 rounded-lg border ${TYPE_COLORS[message.type || ''] || 'bg-gray-500/10 text-[var(--fg-muted)] border-gray-500/20'}`}>
                           {message.type || 'unknown'}
                         </span>
                         <span className="text-sm font-medium text-[var(--fg)]">{fromAlias}</span>
@@ -440,9 +518,7 @@ export default function MessagesPage() {
                           long unbroken runs (URLs, ASCII rules like
                           `═══════════════`) wrap instead of pushing the
                           chat bubble past the mobile viewport. */}
-                      <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm leading-snug sm:leading-relaxed text-[var(--fg)]">
-                        {renderHighlighted(message.content, search)}
-                      </div>
+                      <MessageBody content={message.content} search={search} />
                       {/* #492: broadcast may carry attachments too. */}
                       {extractAttachments(message).map((att, i) => (
                         <AttachmentBlock key={`att-b-${message.id}-${att.file_id ?? i}`} attachment={att} />
@@ -462,7 +538,7 @@ export default function MessagesPage() {
                     }`}>
                       {!samePrev && (
                         <div className="mb-1 sm:mb-2 flex flex-wrap items-center gap-2">
-                          <span className={`text-xs px-2 py-0.5 rounded-md border ${TYPE_COLORS[message.type || ''] || 'bg-gray-500/10 text-[var(--fg-muted)] border-gray-500/20'}`}>
+                          <span className={`text-xs px-2 py-0.5 rounded-lg border ${TYPE_COLORS[message.type || ''] || 'bg-gray-500/10 text-[var(--fg-muted)] border-gray-500/20'}`}>
                             {message.type || 'unknown'}
                           </span>
                           <span className={`text-sm font-medium ${variant === 'outgoing' ? 'text-[var(--fg)]' : 'text-[var(--fg)]'}`}>
@@ -485,9 +561,7 @@ export default function MessagesPage() {
                           long unbroken runs (URLs, ASCII rules like
                           `═══════════════`) wrap instead of pushing the
                           chat bubble past the mobile viewport. */}
-                      <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm leading-snug sm:leading-relaxed text-[var(--fg)]">
-                        {renderHighlighted(message.content, search)}
-                      </div>
+                      <MessageBody content={message.content} search={search} />
 
                       {/* #492: attachment blocks from meta.attachments —
                           historical messages render automatic (data is

@@ -63,7 +63,18 @@ function GroupSection({ group, depth, counts, focusName, expandAll, overrides, o
         data-org-group={group.name}
         ref={el => { if (focused && el) el.scrollIntoView({ block: 'center' }); }}
       >
-        <span className="text-[12px] font-medium text-[var(--fg)]">{group.name}</span>
+        {/* `.577`：Hub 里有部门名就是自动生成的 UUID 尾巴（截图实拍
+            TMWork-3b7dd9b4-8db9-4723-82ee-ad2a34969d62），整串铺在行首极像乱码。
+            显示层截掉 UUID 尾巴并加 title 保留全名，不改数据。 */}
+        <span
+          className="max-w-[22rem] truncate text-[12px] font-medium text-[var(--fg)]"
+          title={group.name}
+        >
+          {group.name.replace(
+            /-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+            ' …',
+          )}
+        </span>
         {group.leader && (
           <span className="rounded-full bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] text-[var(--fg-muted)]">
             负责人 {group.leader}
@@ -74,7 +85,7 @@ function GroupSection({ group, depth, counts, focusName, expandAll, overrides, o
           onClick={() => onToggle(group.id, !isOpen)}
           aria-expanded={isOpen}
           aria-label={`${isOpen ? '收起' : '展开'} ${group.name} 的成员`}
-          className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[11px] text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]"
+          className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[11px] text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)] relative before:absolute before:inset-y-[-6px] before:inset-x-[-6px] before:content-['']"
         >
           <span aria-hidden className={`inline-block transition-transform ${isOpen ? 'rotate-90' : ''}`}>▸</span>
           {group.totalPeople} 人 · {group.totalAgents} Agent
@@ -83,7 +94,7 @@ function GroupSection({ group, depth, counts, focusName, expandAll, overrides, o
           href={`/legion?focus=${encodeURIComponent(group.name)}`}
           title="在军团图里看这个部门"
           aria-label={`在军团图里看 ${group.name}`}
-          className="rounded-full bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+          className="rounded-full bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg)] relative before:absolute before:inset-y-[-6px] before:inset-x-[-6px] before:content-['']"
         >
           看军团
         </Link>
@@ -92,7 +103,7 @@ function GroupSection({ group, depth, counts, focusName, expandAll, overrides, o
             href={`/tasks?department=${encodeURIComponent(group.id.replace(/^dept:/, ''))}`}
             data-testid="org-dept-task-link"
             title="到任务页按这个部门筛选：数字是当前这批任务里的通讯录投影命中数，不是部门全量"
-            className="rounded-full bg-[var(--accent)]/12 px-1.5 py-0.5 text-[11px] text-[var(--fg)] hover:bg-[var(--accent)]/25"
+            className="rounded-full bg-[var(--accent)]/12 px-1.5 py-0.5 text-[11px] text-[var(--fg)] hover:bg-[var(--accent)]/25 relative before:absolute before:inset-y-[-6px] before:inset-x-[-6px] before:content-['']"
           >
             {taskCount} 条任务 →
           </Link>
@@ -244,6 +255,7 @@ function OrgContent() {
   // 任务数徽标：只取一页任务（limit 100），和 /tasks 的部门筛选同口径 ——
   // 是「当前这批任务里的命中数」，不是部门全量，标题里写明。
   // 切网时用于丢弃旧网络的在途响应（每次换网 +1）。
+  const orgSearchRef = useRef<HTMLInputElement | null>(null);
   const tasksCountGen = useRef(0);
   // people 列表的代际号：切网 / 换搜索词会让旧响应作废（见 load 注释）。
   const peopleGen = useRef(0);
@@ -315,11 +327,11 @@ function OrgContent() {
   }, [tree]);
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--fg)]">
+    <div className="min-h-full bg-[var(--bg)] text-[var(--fg)]">
       <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold text-[var(--fg)]">Organization</h1>
+            <h1 className="text-xl font-semibold text-[var(--fg)]">组织架构</h1>
             <p className="mt-1 text-xs text-[var(--fg-muted)]">
               人、部门与他们名下的 Agent（只读）。
             </p>
@@ -337,28 +349,33 @@ function OrgContent() {
           <div className="flex items-center gap-2">
             <Link
               href="/legion"
-              className="inline-flex min-h-11 items-center rounded-md px-2.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)] sm:min-h-0 sm:py-1.5"
+              className="inline-flex min-h-11 items-center rounded-lg px-2.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)] sm:min-h-0 sm:py-1.5"
             >
               军团图
             </Link>
             <button
               type="button"
               onClick={() => load(offset, true)}
-              className="inline-flex min-h-11 items-center rounded-md px-2.5 text-xs text-[var(--fg-muted)] transition-colors hover:bg-[var(--hover-tint)] hover:text-[var(--fg)] sm:min-h-0 sm:py-1.5"
-            >
-              Refresh
-            </button>
+              className="inline-flex min-h-11 items-center rounded-lg px-2.5 text-xs text-[var(--fg-muted)] transition-colors hover:bg-[var(--hover-tint)] hover:text-[var(--fg)] sm:min-h-0 sm:py-1.5"
+            >刷新</button>
           </div>
         </div>
 
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          <div className="rounded-lg bg-[var(--bg-secondary)] px-2.5 py-1.5">
+          {/* `.539`：外框可点后聚焦输入。此前只有输入框本体可点（高 20px），
+              窄屏要瞄准一条细线；与 /requirements、/legion 的做法对齐。 */}
+          <div
+            className="cursor-text rounded-lg bg-[var(--bg-secondary)] px-2.5 py-1.5"
+            onClick={() => orgSearchRef.current?.focus()}
+          >
             <input
+              ref={orgSearchRef}
               value={qInput}
               onChange={e => setQInput(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') setQuery(qInput); }}
               onBlur={() => { if (qInput !== q) setQuery(qInput); }}
               placeholder="人 / 部门 / Agent 别名"
+              aria-label="搜索成员 / 部门 / Agent"
               className="w-44 bg-transparent text-sm text-[var(--fg)] placeholder:text-[var(--fg-dim)] focus:outline-none sm:w-64"
             />
           </div>
@@ -366,9 +383,9 @@ function OrgContent() {
             <button
               type="button"
               onClick={() => { setQInput(''); setQuery(''); }}
-              className="rounded-md px-2.5 py-1.5 text-[11px] text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]"
+              className="rounded-lg px-2.5 py-1.5 text-[11px] text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]"
             >
-              Clear
+              清除
             </button>
           )}
           {data && <span className="text-[11px] text-[var(--fg-muted)]">{data.total} 人 · {deptCount} 个部门</span>}
@@ -413,7 +430,7 @@ function OrgContent() {
                 type="button"
                 disabled={loading}
                 onClick={() => load(offset + PAGE, true)}
-                className="mx-auto mt-4 block rounded-md px-4 py-2 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)] disabled:opacity-50"
+                className="mx-auto mt-4 block rounded-lg px-4 py-2 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)] disabled:opacity-50"
               >
                 {loading ? '加载中…' : '加载更多'}
               </button>
@@ -444,7 +461,7 @@ function OrgContent() {
 
 export default function OrgPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[var(--bg)]" />}>
+    <Suspense fallback={<div className="min-h-full bg-[var(--bg)]" />}>
       <OrgContent />
     </Suspense>
   );

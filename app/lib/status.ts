@@ -19,6 +19,45 @@ export const TASK_STATUSES = [
   'expired',
 ] as const;
 
+/** 状态中文名。界面只展示这一份，避免各处再写一遍英文枚举值。
+ *  key 保持英文（与 Hub 接口一致），只有展示层翻译。 */
+export const STATUS_LABEL: Record<string, string> = {
+  created: '已创建',
+  delivered: '已投递',
+  acked: '已确认',
+  running: '运行中',
+  replied: '已回复',
+  closed: '已关闭',
+  failed: '失败',
+  cancelled: '已取消',
+  expired: '已过期',
+  queued: '排队中',
+};
+
+/** 会话/节点状态的中文名，唯一来源。
+ *  此前 legion/3d、legion/plaza、NodeList 各写一份（值还不完全一致），
+ *  /admin 干脆直接渲染 s.status，于是中文界面里出现 idle / working。
+ *  key 保持英文（与 Hub 接口一致），只翻译展示层。 */
+export const SESSION_STATUS_LABEL: Record<string, string> = {
+  working: '运行中',
+  idle: '空闲',
+  blocked: '阻塞',
+  error: '错误',
+  offline: '未上报',
+  queued: '排队中',
+  closed: '已关闭',
+};
+
+/** 需求看板列的中文名，唯一来源。
+ *  此前列表行、详情页芯片、子需求列表都直接渲染 `column` 原值，
+ *  于是界面上出现 done / doing / pool 这类英文枚举（截图证据见 .573 台账）。 */
+export const REQUIREMENT_COLUMN_LABEL: Record<string, string> = {
+  pool: '需求池',
+  doing: '进行中',
+  done: '完成',
+  abandoned: '已放弃',
+};
+
 /** Pill / chip background+text+border. Tailwind classes, not inlined hex,
  *  because chips are static class names safe from purge. */
 /** #217 D3 (OpenWebUI-style color restraint): the 9-hue rainbow is

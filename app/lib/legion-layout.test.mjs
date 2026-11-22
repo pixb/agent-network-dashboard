@@ -332,13 +332,19 @@ describe('#1636 军团折叠 — 折叠只影响可见节点，不改变统计�
     const platform = groups.find(g => g.label === '平台');
     const design = groups.find(g => g.label === '设计');
     const orphanGroup = groups.find(g => g.label === ORPHAN_GROUP);
-    const unknownGroup = groups.find(g => g.label.startsWith(UNKNOWN_DEPT));
+    // .475（#3070）：未知部门聚合为**一个**分组，标签「N 个未登记」（数量在前，
+    // 因为窄屏按盘半径截断标签，数量在前才不会被截掉）。
+    const unknownGroups = groups.filter(g => /^\d+ 个$/.test(g.label));
+    expect(unknownGroups.length).toBe(1);
+    const unknownGroup = unknownGroups[0];
     const byId = new Map(layout.nodes.map(n => [n.id, n]));
 
     expect(byId.get('agent:n_known')?.parentId).toBe(design.id);
     expect(byId.get('agent:n_none')?.parentId).toBe(orphanGroup.id);
     expect(byId.get('agent:n_unknown')?.parentId).toBe(unknownGroup.id);
-    expect(unknownGroup.label).toContain('d_gone');
+    expect(unknownGroup.label).toBe('1 个');
+    // 原始 id 不再写进标签（避免长标签被截断后只剩半截词），但 Agent 数据里仍保留
+    expect(unknownGroup.label).not.toContain('d_gone');
     // 计数与折叠角标按真实可见内容算，不能只算 people。
     expect(design.agentCount).toBe(1);
     expect(orphanGroup.agentCount).toBe(1);
@@ -347,6 +353,43 @@ describe('#1636 军团折叠 — 折叠只影响可见节点，不改变统计�
     expect(layout.stats).toMatchObject({ people: 1, agents: 4, orphans: 3 });
     expect(nearestDept('agent:n_unknown', layout.nodes)).toBeNull();
     expect(nearestDept('agent:n_known', layout.nodes)?.id).toBe(design.id);
+  });
+
+  test('未知部门聚合组的 sublabel 带语义；agent 的 sublabel 仍是头像地址', () => {
+    const layout = buildLegionLayout({
+      people: [{ user_id: 'u1', username: 'alice', display_name: 'A', role: 'member', department: { id: 'd1', name: '平台' }, agents: [agent(1)] }],
+      departments: [{ id: 'd1', name: '平台', parent_id: null }],
+      orphans: [{ node_id: 'n_x', alias: '未知', department_id: 'ghost-1' }],
+    });
+    const group = layout.nodes.find(n => n.kind === 'group' && /^\d+ 个$/.test(n.label));
+    expect(group?.sublabel || '').toContain('未登记部门');
+    // agent 的 sublabel 用于头像地址（getAvatarUrl），必须保持 @username 形态
+    const agents = layout.nodes.filter(n => n.kind === 'agent');
+    expect(agents.length).toBeGreaterThan(0);
+    // 有的 agent 节点没有 sublabel（无主 Agent 直接用 label 兜底），所以断言是「若有则必须是 @ 开头」，
+    // 而不是「必须存在」——否则会把合法形态误判成缺陷。
+    expect(agents.every(a => a.sublabel == null || String(a.sublabel).startsWith('@'))).toBe(true);
+  });
+
+  test('多个不同未知部门 id 聚合为一个分组（#3070）', () => {
+    const layout = buildLegionLayout({
+      people: [],
+      departments: [{ id: 'd1', name: '平台', parent_id: null }],
+      orphans: [
+        { node_id: 'n_u1', alias: '未知一', department_id: 'ghost-1' },
+        { node_id: 'n_u2', alias: '未知二', department_id: 'ghost-2' },
+        { node_id: 'n_u3', alias: '未知三', department_id: 'ghost-3' },
+      ],
+    });
+    const groups = layout.nodes.filter(n => n.kind === 'group');
+    const unknownGroups = groups.filter(g => /^\d+ 个$/.test(g.label));
+    // 关键不变量：分组数不随未知 id 数量线性增长
+    expect(unknownGroups.length).toBe(1);
+    expect(unknownGroups[0].label).toBe('3 个');
+    // 三个 Agent 仍全部可见，且都挂在这个聚合组下
+    const ids = ['agent:n_u1', 'agent:n_u2', 'agent:n_u3'].map(id => layout.nodes.find(n => n.id === id));
+    expect(ids.every(n => n && n.parentId === unknownGroups[0].id)).toBe(true);
+    expect(layout.stats.agents).toBe(3);
   });
 
   test('真实部门树：无主 Agent 折叠在部门里时计入隐藏角标，不另起孤立节点', () => {

@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import useSWR from 'swr';
+import Link from 'next/link';
+import { useNodeLifecycle } from '../lib/hooks';
+import { statusColor as statusColorClass } from './utils';
 
 /** Issue #119 — server-side panel listing the hub's hosts + CPU/RAM bars.
  *
@@ -210,6 +213,9 @@ function useServers(enabled = true) {
 
 export function ServersPanel({ enabled = true, className = '' }: { enabled?: boolean; className?: string }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // 与 /nodes 同一个 SWR key（nodes?lite=1），不额外发请求；
+  // 按 server/hostname 分组，得到「这台机器上有哪些节点」——客户端 DaemonManagement 的等价只读能力。
+  const { nodesByServer } = useNodeLifecycle();
   useEffect(() => {
     try {
       const raw = localStorage.getItem('anet-servers-drawer-expanded');
@@ -236,7 +242,7 @@ export function ServersPanel({ enabled = true, className = '' }: { enabled?: boo
         </div>
       )}
       {error && !data && (
-        <div className="rounded-md border px-2.5 py-2 text-[11px] font-mono"
+        <div className="rounded-lg border px-2.5 py-2 text-[11px] font-mono"
           style={{ background: 'rgb(239 68 68 / 0.06)', borderColor: 'rgb(239 68 68 / 0.25)', color: '#ef4444' }}>
           hub unreachable · retrying every 5s
         </div>
@@ -264,7 +270,11 @@ export function ServersPanel({ enabled = true, className = '' }: { enabled?: boo
             className="rounded-lg px-2.5 py-2 space-y-1.5"
             style={{
               background: 'var(--bg)',
-              opacity: offline ? 0.55 : 1,
+              // `.526`：0.55 → 0.88（亮色下 2.42:1 太低）。
+              // `.533`：干脆不再降 opacity —— 0.88 仍把 `--fg-dim` 的小字压到 4.03:1（<4.5）。
+              // 离线状态改由「文字里的 offline」+ 虚线描边表达，文字保持 token 原值。
+              outline: offline ? '1px dashed var(--border)' : undefined,
+              outlineOffset: offline ? '-1px' : undefined,
             }}
             data-server-card={s.hostname}
             data-server-expanded={isExpanded ? 'true' : 'false'}
@@ -287,7 +297,7 @@ export function ServersPanel({ enabled = true, className = '' }: { enabled?: boo
               </div>
               <span className="flex items-center gap-1 shrink-0">
                 <span className="text-[11px] text-[var(--fg-muted)] font-mono tabular-nums">
-                  {s.agent_count}&nbsp;agent{s.agent_count === 1 ? '' : 's'}
+                  {s.agent_count}&nbsp;个 Agent
                 </span>
                 {/* Chevron — rotates 90° on expanded */}
                 <svg
@@ -349,8 +359,47 @@ export function ServersPanel({ enabled = true, className = '' }: { enabled?: boo
                   </div>
                 )}
                 <div className="pt-1">
-                  <div className="text-[11px] text-[var(--fg-muted)] font-mono mb-0.5">agents</div>
-                  <AgentList agents={s.agents} />
+                  {(() => {
+                    const hostNodes = nodesByServer[s.hostname] ?? [];
+                    if (hostNodes.length === 0) {
+                      return (
+                        <>
+                          <div className="text-[11px] text-[var(--fg-muted)] font-mono mb-0.5">agents</div>
+                          <AgentList agents={s.agents} />
+                        </>
+                      );
+                    }
+                    return (
+                      <>
+                        <div className="text-[11px] text-[var(--fg-muted)] font-mono mb-0.5">
+                          节点（{hostNodes.length}）· 点名字进节点详情
+                        </div>
+                        <ul className="space-y-0.5" data-server-nodes={s.hostname}>
+                          {hostNodes.slice(0, 40).map(n => (
+                            <li key={n.alias} className="flex items-center gap-1.5 text-[11px]">
+                              {/* 颜色走既有 statusColor()（颜色棘轮要求：不在组件里新增硬编码色值） */}
+                              <span
+                                aria-hidden
+                                className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${statusColorClass(n.status ?? 'offline', !!n.status && n.status !== 'offline')}`}
+                              />
+                              <Link
+                                href={`/node?alias=${encodeURIComponent(n.alias)}`}
+                                className="truncate text-[var(--hl)] hover:underline"
+                              >
+                                {n.alias}
+                              </Link>
+                              {n.lifecycle_state && n.lifecycle_state !== 'active' && (
+                                <span className="shrink-0 text-[11px] text-[var(--fg-dim)]">{n.lifecycle_state}</span>
+                              )}
+                            </li>
+                          ))}
+                          {hostNodes.length > 40 && (
+                            <li className="text-[11px] text-[var(--fg-dim)]">…另有 {hostNodes.length - 40} 个</li>
+                          )}
+                        </ul>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             )}
@@ -390,7 +439,12 @@ export function ServersDrawer() {
 
   return (
     <aside
-      className="fixed right-0 top-20 z-40 hidden lg:flex flex-col rounded-l-xl border border-r-0 shadow-xl shadow-black/30 anet-fade-in"
+      className={`fixed right-0 z-40 hidden lg:flex flex-col rounded-l-xl border border-r-0 shadow-xl shadow-black/30 anet-fade-in ${
+        // `.577`：折叠态原本钉在 top-20，正好压在多数页面的右上角主操作按钮上
+        // （截图实拍：/providers 的「新增供应商」、/requirements 的「刷新」都被它贴住）。
+        // 折叠时改到视口垂直中点，避开所有页面的头部操作区；展开时仍从顶部展开。
+        open ? 'top-20' : 'top-1/2 -translate-y-1/2'
+      }`}
       style={{
         background: 'var(--bg-secondary)',
         borderColor: 'var(--border)',
@@ -398,7 +452,8 @@ export function ServersDrawer() {
         maxHeight: 'calc(100vh - 6rem)',
         transition: 'width 200ms ease-out',
       }}
-      aria-label="Servers panel"
+      aria-label="服务器面板"
+      data-servers-drawer
     >
       <button
         onClick={toggle}
@@ -415,7 +470,7 @@ export function ServersDrawer() {
         </svg>
         {open && (
           <>
-            <span className="flex-1 text-left">Servers</span>
+            <span className="flex-1 text-left">服务器</span>
             <span className="text-[11px] text-[var(--fg-muted)] font-mono">{onlineCount}/{servers.length}</span>
           </>
         )}

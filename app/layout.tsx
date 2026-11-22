@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { AppShell } from "./components/AppShell";
 import { NetworkProvider } from "./lib/network-context";
+import { LangAttribute } from './components/LangAttribute';
 import { ThemeProvider } from "./components/ThemeSwitcher";
 import { PwaInstaller } from "./components/PwaInstaller";
 
@@ -27,7 +28,7 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Agent Network Dashboard",
+  title: "Agent Network 控制台",
   description: "Real-time monitoring dashboard for Agent Network nodes via CommHub",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
@@ -56,7 +57,7 @@ export const metadata: Metadata = {
     shortcut: '/favicon.svg',
   },
   openGraph: {
-    title: "Agent Network Dashboard",
+    title: "Agent Network 控制台",
     description: "Real-time monitoring dashboard for Agent Network nodes",
     type: "website",
   },
@@ -128,6 +129,8 @@ export default function RootLayout({
       <body className="min-h-full" style={{ background: 'var(--bg)', color: 'var(--fg)' }}>
         <ThemeProvider>
           <NetworkProvider>
+            {/* `.613`：挂载后把 <html lang> 按浏览器语言改成 zh-CN / en（SSR 仍输出 en，避免 #418） */}
+            <LangAttribute />
             <PwaInstaller />
             <AppShell>{children}</AppShell>
           </NetworkProvider>

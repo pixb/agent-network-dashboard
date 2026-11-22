@@ -9,6 +9,8 @@ import { timeAgo } from '../components/utils';
 import { NodeDetailHeader } from '../components/NodeDetailHeader';
 import { useChatUnread, badgeLabel } from '../lib/chat-unread';
 import { useFillViewportHeight } from '../lib/main-scroll';
+import { useT } from '../lib/ui-lang';
+import { formatHubTime } from '../lib/time';
 
 interface SessionDetail {
   resume_id: string;
@@ -103,7 +105,7 @@ function TmuxViewer({ tmuxName }: { tmuxName: string }) {
           {output}
         </pre>
       )}
-      {!output && <p className="text-xs text-gray-600">Click Capture to view terminal output</p>}
+      {!output && <p className="text-xs text-gray-600">点击「采集」查看终端输出</p>}
     </div>
   );
 }
@@ -160,7 +162,7 @@ function ExternalSchedulesCard({ snapshot, nodeId, onQueued }: {
   return (
     <div className="bg-[var(--bg-secondary)] rounded-2xl p-4" data-testid="external-schedules-card">
       <div className="flex items-center justify-between gap-3 mb-3">
-        <h2 className="text-sm font-semibold text-gray-300">External schedules</h2>
+        <h2 className="text-sm font-semibold text-gray-300">外部日程</h2>
         <span className={`text-[11px] ${stale ? 'text-amber-400' : 'text-gray-600'}`} title={snapshot.observed_at}>
           {stale ? 'stale report' : 'reported'} {reportedAgo}
         </span>
@@ -171,7 +173,7 @@ function ExternalSchedulesCard({ snapshot, nodeId, onQueued }: {
         </div>
       )}
       {snapshot.schedules.length === 0 && !snapshot.error ? (
-        <p className="text-xs text-gray-600">No external schedules reported by this node.</p>
+        <p className="text-xs text-gray-600">本节点未上报外部日程。</p>
       ) : (
         <div className="space-y-2">
           {snapshot.schedules.map((schedule) => (
@@ -192,7 +194,7 @@ function ExternalSchedulesCard({ snapshot, nodeId, onQueued }: {
                     onClick={() => openEdit(schedule)}
                     className="rounded border border-[var(--accent)]/40 px-2 py-0.5 text-[11px] text-[var(--accent-text)] disabled:cursor-not-allowed disabled:opacity-40"
                     title={stale ? 'Wait for a fresh node report before editing' : 'Edit timing and enabled state'}
-                  >Edit</button>
+                  >编辑</button>
                 )}
               </div>
               <div className="mt-1 text-[11px] text-gray-500">
@@ -217,7 +219,7 @@ function ExternalSchedulesCard({ snapshot, nodeId, onQueued }: {
             <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> Enabled
           </label>
           <div className="mt-3 flex justify-end gap-2">
-            <button type="button" onClick={() => setEditing(null)} className="rounded px-3 py-1 text-xs text-gray-400">Cancel</button>
+            <button type="button" onClick={() => setEditing(null)} className="rounded px-3 py-1 text-xs text-gray-400">取消</button>
             <button type="button" disabled={saving || cron.trim().length < 5} onClick={submitEdit}
               className="rounded bg-cyan-700 px-3 py-1 text-xs text-white disabled:opacity-40">{saving ? 'Queueing…' : 'Queue edit'}</button>
           </div>
@@ -293,8 +295,8 @@ function NodeDetailContent() {
 
   if (!alias) {
     return (
-      <div className="min-h-screen bg-[var(--bg)] text-[var(--fg)] p-6 flex items-center justify-center">
-        <p className="text-[var(--fg-muted)]">No alias specified. <Link href="/" className="text-[var(--accent-text)] hover:underline">Back to dashboard</Link></p>
+      <div className="min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] bg-[var(--bg)] text-[var(--fg)] p-6 flex items-center justify-center">
+        <p className="text-[var(--fg-muted)]">未指定别名。<Link href="/" className="text-[var(--accent-text)] hover:underline">返回概览</Link></p>
       </div>
     );
   }
@@ -302,7 +304,7 @@ function NodeDetailContent() {
   const headerSession = session?.alias === alias ? session : null;
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--fg)] p-4 sm:p-6">
+    <div className="min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] bg-[var(--bg)] text-[var(--fg)] p-4 sm:p-6">
       <NodeDetailHeader key={alias} alias={alias} session={headerSession} sse={headerSession ? sse : 0} />
 
       {error && (
@@ -320,6 +322,10 @@ function NodeFullPanel({ alias, session, sse, sendMsg, setSendMsg, sending, send
 }) {
   const [tab, setTab] = useState<'chat' | 'events' | 'info'>('chat');
   const { hasUnread, unreadCount } = useChatUnread();
+  // `.611`：这张卡片的标题是中文「节点信息」，20 个字段名却全是英文
+  // （Node ID / Model / Last Seen…），同一张卡里中英混杂。
+  // 用 useT() 而不是模块级 t()：这张卡片进 SSR HTML，直接读 navigator 会触发 #418。
+  const t = useT();
   // 面板高度按「可见区域底部还剩多少」实测，而不是写死 calc(100vh - 140px)：
   // 页头在 390 宽会换行变高，写死的减法算不准，输入区的语音按钮会被切在
   // 折线下方 11px。AppShell 现在是定高 h-[100dvh]、内容区是滚动容器，
@@ -347,9 +353,9 @@ function NodeFullPanel({ alias, session, sse, sendMsg, setSendMsg, sending, send
           SVG to drop the "AI generated" tell. */}
       <div className="flex border-b border-[var(--col-line)] bg-[var(--bg)] shrink-0">
         {([
-          { id: 'chat',   label: 'Chat',   icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z' },
-          { id: 'events', label: 'Events', icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8 M10 9H8' },
-          { id: 'info',   label: 'Info',   icon: 'M12 21a9 9 0 100-18 9 9 0 000 18z M12 8h.01 M11 12h1v4h1' },
+          { id: 'chat',   label: t('对话', 'Chat'),   icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z' },
+          { id: 'events', label: t('事件', 'Events'), icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8 M10 9H8' },
+          { id: 'info',   label: t('信息', 'Info'),   icon: 'M12 21a9 9 0 100-18 9 9 0 000 18z M12 8h.01 M11 12h1v4h1' },
         ] as const).map(t => (
           <button key={t.id} onClick={() => setTab(t.id)}
             className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${
@@ -388,29 +394,29 @@ function NodeFullPanel({ alias, session, sse, sendMsg, setSendMsg, sending, send
         {tab === 'info' && (
           <div className="p-4 overflow-y-auto h-full space-y-4 max-w-2xl">
             <div className="bg-[var(--bg-secondary)] rounded-2xl p-4">
-              <h2 className="text-sm font-semibold text-gray-300 mb-3">Node Info</h2>
+              <h2 className="text-sm font-semibold text-gray-300 mb-3">{t('节点信息', 'Node info')}</h2>
             <div className="space-y-2 text-xs">
               {[
-                { label: 'Node ID', value: session?.node_id, alwaysShow: true },
-                { label: 'Session ID', value: session?.session_id, alwaysShow: true },
-                { label: 'Resume ID', value: session?.resume_id, alwaysShow: true },
-                { label: 'Alias', value: session?.alias, alwaysShow: true },
-                { label: 'Agent', value: session?.agent, alwaysShow: true },
-                { label: 'Model', value: session?.model, alwaysShow: true },
-                { label: 'Version', value: session?.version },
-                { label: 'Server', value: session?.server, alwaysShow: true },
-                { label: 'Hostname', value: session?.hostname, alwaysShow: true },
+                { label: t('节点 ID', 'Node ID'), value: session?.node_id, alwaysShow: true },
+                { label: t('会话 ID', 'Session ID'), value: session?.session_id, alwaysShow: true },
+                { label: t('续跑 ID', 'Resume ID'), value: session?.resume_id, alwaysShow: true },
+                { label: t('别名', 'Alias'), value: session?.alias, alwaysShow: true },
+                { label: t('Agent', 'Agent'), value: session?.agent, alwaysShow: true },
+                { label: t('模型', 'Model'), value: session?.model, alwaysShow: true },
+                { label: t('版本', 'Version'), value: session?.version },
+                { label: t('服务器', 'Server'), value: session?.server, alwaysShow: true },
+                { label: t('主机名', 'Hostname'), value: session?.hostname, alwaysShow: true },
                 { label: 'IP', value: session?.ip, alwaysShow: true },
-                { label: 'Project', value: session?.project_dir },
-                { label: 'Config', value: session?.config_path, alwaysShow: true },
-                { label: 'Channels', value: session?.channels?.length ? (Array.isArray(session.channels) ? session.channels.join(', ') : session.channels) : null, alwaysShow: true },
-                { label: 'Tmux', value: session?.tmux_name },
+                { label: t('项目目录', 'Project'), value: session?.project_dir },
+                { label: t('配置路径', 'Config'), value: session?.config_path, alwaysShow: true },
+                { label: t('频道', 'Channels'), value: session?.channels?.length ? (Array.isArray(session.channels) ? session.channels.join(', ') : session.channels) : null, alwaysShow: true },
+                { label: t('Tmux', 'Tmux'), value: session?.tmux_name },
                 { label: 'SSE', value: sse > 0 ? `Connected (${sse})` : 'Disconnected', alwaysShow: true },
-                { label: 'Progress', value: session?.progress ? `${session.progress}%` : null },
-                { label: 'Score', value: session?.score },
-                { label: 'Last Seen', value: session?.last_seen_at, alwaysShow: true },
-                { label: 'Registered', value: session?.registered_at, alwaysShow: true },
-                { label: 'Updated', value: session?.updated_at, alwaysShow: true },
+                { label: t('进度', 'Progress'), value: session?.progress ? `${session.progress}%` : null },
+                { label: t('评分', 'Score'), value: session?.score },
+                { label: t('最后心跳', 'Last Seen'), value: formatHubTime(session?.last_seen_at), alwaysShow: true },
+                { label: t('注册时间', 'Registered'), value: formatHubTime(session?.registered_at), alwaysShow: true },
+                { label: t('更新时间', 'Updated'), value: formatHubTime(session?.updated_at), alwaysShow: true },
               ].map(({ label, value, alwaysShow }) => (value || alwaysShow) ? (
                 <div key={label} className="flex justify-between gap-3">
                   <span className="text-gray-500 shrink-0">{label}</span>
@@ -425,7 +431,7 @@ function NodeFullPanel({ alias, session, sse, sendMsg, setSendMsg, sending, send
           {/* Current Task */}
           {session?.task && (
             <div className="bg-[var(--bg-secondary)] rounded-2xl p-4">
-              <h2 className="text-sm font-semibold text-gray-300 mb-2">Current Task</h2>
+              <h2 className="text-sm font-semibold text-gray-300 mb-2">当前任务</h2>
               <p className="text-xs text-gray-400 whitespace-pre-wrap">{session.task}</p>
             </div>
           )}
@@ -433,7 +439,7 @@ function NodeFullPanel({ alias, session, sse, sendMsg, setSendMsg, sending, send
           {/* Output */}
           {session?.output && (
             <div className="bg-[var(--bg-secondary)] rounded-2xl p-4">
-              <h2 className="text-sm font-semibold text-gray-300 mb-2">Last Output</h2>
+              <h2 className="text-sm font-semibold text-gray-300 mb-2">最近输出</h2>
               <p className="text-xs text-gray-400 whitespace-pre-wrap max-h-48 overflow-y-auto">{session.output}</p>
             </div>
           )}
@@ -442,7 +448,7 @@ function NodeFullPanel({ alias, session, sse, sendMsg, setSendMsg, sending, send
 
           {/* Send Task */}
           <div className="bg-[var(--bg-secondary)] rounded-2xl p-4">
-            <h2 className="text-sm font-semibold text-gray-300 mb-2">Send Task</h2>
+            <h2 className="text-sm font-semibold text-gray-300 mb-2">发送任务</h2>
             <div className="flex gap-2">
               <input
                 type="text"
@@ -488,7 +494,7 @@ const EVENT_COLORS: Record<string, { dot: string; line: string; path: string }> 
 
 function EventsTimeline({ events, loading }: { events: Array<{ id: number; event_type: string; from_status: string; to_status: string; detail: string; created_at: string; task_id?: string }>; loading: boolean }) {
   if (loading) return <div className="flex justify-center py-8"><div className="w-5 h-5 border-2 border-cyan-500/30 border-t-cyan-500 rounded-full animate-spin" /></div>;
-  if (events.length === 0) return <div className="text-center py-12 text-gray-600 text-xs">No task events yet</div>;
+  if (events.length === 0) return <div className="text-center py-12 text-gray-600 text-xs">暂无任务事件</div>;
 
   // Group by task_id
   const groups = new Map<string, typeof events>();
@@ -553,8 +559,8 @@ export default function NodePage() {
       // Match the loaded layout: p-4 sm:p-6 + lg:ml-0 ml-10 mobile
       // indent on the text. Loading state now visually maps to the
       // populated /node detail page.
-      <div className="min-h-screen bg-[#0b0b0d] text-gray-100 p-4 sm:p-6">
-        <div className="lg:ml-0 ml-10 text-gray-500 text-sm">Loading…</div>
+      <div className="min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] bg-[#0b0b0d] text-gray-100 p-4 sm:p-6">
+        <div className="lg:ml-0 ml-10 text-gray-500 text-sm">正在加载…</div>
       </div>
     }>
       <NodeDetailContent />

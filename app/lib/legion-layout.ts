@@ -269,14 +269,39 @@ function buildTree(input: LegionInput): { roots: DeptNode[]; depth: number } {
       synthetic.set(key, created);
       return created;
     };
+    // 未知部门（agent 的 department_id 在部门树里查不到）：**聚合为一个分组**。
+    //
+    // 2026-11-11（#3070）：旧实现按 id 各建一组，脏数据下 50 个不同未知 id 会让
+    // 2D/3D 根环从 14 组涨到 63 组（每扇区 ≈3.4°，标签重新糊成一团）。
+    // 原始 id 不丢：agent.department_id 仍在，详情/搜索/URL 都可查。
+    const unknownAgg: { node: DeptNode | null; ids: Set<string> } = { node: null, ids: new Set() };
+    const unknownGroup = (): DeptNode => {
+      if (!unknownAgg.node) {
+        unknownAgg.node = orphanRoot('unknown:agg', 'dept:unknown', `${UNKNOWN_DEPT} · 未登记`);
+      }
+      return unknownAgg.node;
+    };
     for (const agent of [...(input.orphans ?? [])].sort((a, b) => a.alias.localeCompare(b.alias, 'zh-Hans-CN') || a.node_id.localeCompare(b.node_id))) {
       const deptId = agent.department_id;
       const dept = deptId ? byId.get(deptId) : undefined;
-      const target = dept
-        ?? (deptId
-          ? orphanRoot(`unknown:${deptId}`, `dept:unknown:${deptId}`, `${UNKNOWN_DEPT} · ${deptId}`)
-          : orphanRoot('none', 'dept:orphans', ORPHAN_GROUP));
+      let target: DeptNode;
+      if (dept) {
+        target = dept;
+      } else if (deptId) {
+        target = unknownGroup();
+        unknownAgg.ids.add(deptId);
+      } else {
+        target = orphanRoot('none', 'dept:orphans', ORPHAN_GROUP);
+      }
       target.orphans.push(agent);
+    }
+    if (unknownAgg.node) {
+      // 标签必须是**数量在前**：2D 在窄屏按盘半径截断标签
+      // （page.tsx: label.slice(0, r>=24?4 : r>=12?3 : 2)），
+      // 写成「未知部门 · N 个未登记」时 390 上只剩「未知部」——数量被截掉，
+      // 等于修了聚合、又丢了「有多少」这个核心信息。
+      // 数量在前：390 截到 2~4 字符时仍保留数字（如「50」「50 个」）。
+      unknownAgg.node.label = `${unknownAgg.ids.size} 个`;
     }
     // 部门存在但一个人都没有：仍然画出来（编制的空位也是信息）。
     const roots = [...orphans];
@@ -330,8 +355,8 @@ export function deptWorldRadius(depth: number): number {
   return depth <= 1 ? 0.05 : 0.042;
 }
 
-function deptRadius(depth: number, maxDepth: number): number {
-  if (maxDepth <= 1) return RING_RADIUS.group;
+function deptRadius(depth: number, maxDepth: number, groupRadius?: number): number {
+  if (maxDepth <= 1) return groupRadius ?? RING_RADIUS.group;
   const t = (depth - 1) / (maxDepth - 1);
   return DEPT_BAND.inner + (DEPT_BAND.outer - DEPT_BAND.inner) * t;
 }
@@ -363,7 +388,21 @@ function distribute(slots: Slot[], start: number, span: number): void {
   }
 }
 
-export function buildLegionLayout(input: LegionInput): LegionLayout {
+/** 排布选项。
+ *  projected=true 时角度按「投影后的弧长」均分（3D 画布把 y 压扁约 30%，需补偿）；
+ *  2D 是正视图，用等角均分才均匀。默认 false = 2D 行为，3D 页显式传 true。 */
+export interface LegionLayoutOptions {
+  projected?: boolean;
+  /**
+   * 单层编制（maxDepth ≤ 1）时第一圈部门的半径，默认 RING_RADIUS.group (0.5)。
+   * `.606`：官网 hero 的示例数据是「核心 + 一圈 6 个部门」，核心按 0.22H 放大后
+   * 0.5 的环会压到核心环上（负责人截图反馈「财务被核心环挡住」）⇒ demo 用 0.72。
+   */
+  groupRadius?: number;
+}
+
+export function buildLegionLayout(input: LegionInput, options: LegionLayoutOptions = {}): LegionLayout {
+  const projected = options.projected === true;
   const { roots, depth } = buildTree(input);
   const nodes: LegionNode[] = [];
   const edges: LegionEdge[] = [];
@@ -384,12 +423,17 @@ export function buildLegionLayout(input: LegionInput): LegionLayout {
   const emitDept = (node: DeptNode, start: number, span: number, parentId: string) => {
     // 部门多的时候（生产 13 个）挤在内层环上会互相压：同层交替错开一点半径，
     // 形成两条细环，圆心文字不再叠在一起。
-    const radius = deptRadius(node.depth, depth) + (node.depth === 1 && order % 2 === 1 ? 0.11 : 0);
+    const radius = deptRadius(node.depth, depth, options.groupRadius) + (node.depth === 1 && order % 2 === 1 ? 0.11 : 0);
     const center = start + span / 2;
     const isCollapsed = collapsed.has(node.id) && (node.children.length > 0 || node.people.length > 0 || node.orphans.length > 0);
     nodes.push({
       id: node.id, kind: 'group', label: node.label,
-      sublabel: node.memberCount > 0 ? `${node.memberCount} 人 · ${node.agentCount} Agent` : `${node.agentCount} Agent`,
+      // 聚合的未知部门：标签只有「N 个」（窄屏截断安全），语义放这里——
+      // 详情面板会渲染 group.sublabel，所以「未登记部门」在可见面上仍存在。
+      // 注意：**只给 group 追加**。agent 的 sublabel 是头像地址（getAvatarUrl），
+      // 追加文字会把头像变成裂图（单测有 @ 前缀断言兜底）。
+      sublabel: (node.memberCount > 0 ? `${node.memberCount} 人 · ${node.agentCount} Agent` : `${node.agentCount} Agent`)
+        + (node.id.startsWith('dept:unknown') ? ' · 未登记部门' : ''),
       ring: 1, depth: node.depth, angle: normalize(center), radius,
       ...polar(radius, center),
       parentId, agentCount: node.agentCount, memberCount: node.memberCount, leader: node.leader,
@@ -466,7 +510,11 @@ export function buildLegionLayout(input: LegionInput): LegionLayout {
 
   // Agent 外层均匀铺满整圈：按所属成员方位排序后再均分。否则一个部门占
   // 9/16 人时，它的几百个 Agent 会全挤在同一侧（admin 截图里的「半边糊、半边空」）。
-  // 半径保留 3 档交错，外层仍有一点纹理。
+  //
+  // 环带与角度（2026-11-07 实测定稿）：331 个 Agent 原来挤在 3 档上，每档约 110 个，
+  // 相邻点屏幕间距中位 9.5px 而头像直径 12.4px → 125 对叠压、最狠一对几乎完全重合。
+  // 现在：每档 ≤110 个（331 个时 4 档）、半径 0.86→1.04（径向间距 0.06 ≈ 17px 屏幕）、
+  // 头像随规模收缩，实测降到 34 对。同部门 Agent 仍按 parentId 排序后连续分配，方位不变。
   const agentNodes = nodes.filter(n => n.kind === 'agent');
   if (agentNodes.length > 1) {
     const byIdMap = new Map(nodes.map(n => [n.id, n]));
@@ -475,10 +523,59 @@ export function buildLegionLayout(input: LegionInput): LegionLayout {
       const pb = byIdMap.get(b.parentId ?? '')?.angle ?? 0;
       return pa - pb || a.order - b.order;
     });
-    const bands = [1, 0.93, 0.86];
+    // 环带数量与径向跨度（实测校准）：
+    // 世界半径 0.028 的间距投到屏幕只有 ~8px，而头像直径 12.4px —— 档数堆多了必然对叠
+    // （6 档实测 132 对，比基线还差）。每档要让出 0.06 世界半径（≈17px 屏幕），
+    // 于是内层停在 0.86（躲开人环 0.84），外层放到 1.04（略越过 1.00 轨道线）。
+    // 小规模（<80）保持 .399 原样：稀疏场景本来就排得开，改了会把最左/最右的点挪开，
+    // 演示态构图包围盒被不对称部门盘拉偏（实测 present:stillCentred 70px）。
+    const sparse = agentNodes.length < 80;
+    // 档数用「规模阈值」而不是 ceil(n/110)（2026-11-09 实测）：
+    // 旧公式在 330/331 之间跳变（3 档 ↔ 4 档），同一个网络 ±1 个 Agent 就让叠压
+    // 从 52 对变 9 对。现在 >220 恒 4 档，80–220 用 3 档并贴回 1.0 轨道线。
+    const bandCount = sparse ? 3 : agentNodes.length > 220 ? 4 : 3;
+    const innerBand = 0.86;
+    const outerBand = bandCount === 4 ? 1.04 : 1;
+    const step = bandCount > 1 ? (outerBand - innerBand) / (bandCount - 1) : 0;
+    const perBand = agentNodes.length / bandCount;
+    // 角度不能均分：投影把 y 压扁了约 30%，均分角度会让**左右两端**的点在屏幕上挤成
+    // 一堆（实测 109/136 对叠压都在两侧）。改成按「投影后的弧长」均分——顶部/底部走得快，
+    // 就多给角度；两侧走得慢，就少给角度。q 是实测的投影压缩比（|dy|/|dx| ≈ 0.7）。
+    const q = 0.7;
+    const SAMPLES = 720;
+    const cum: number[] = [0];
+    for (let k = 1; k <= SAMPLES; k += 1) {
+      const th = (k / SAMPLES) * TAU;
+      cum.push(cum[k - 1] + Math.hypot(Math.cos(th), q * Math.sin(th)));
+    }
+    const totalArc = cum[SAMPLES];
+    const angleAtArc = (fraction: number) => {
+      const target = fraction * totalArc;
+      let lo = 0;
+      let hi = SAMPLES;
+      while (lo < hi - 1) {
+        const mid = (lo + hi) >> 1;
+        if (cum[mid] < target) lo = mid; else hi = mid;
+      }
+      const span = cum[hi] - cum[lo] || 1;
+      return ((lo + (target - cum[lo]) / span) / SAMPLES) * TAU;
+    };
     agentNodes.forEach((agent, i) => {
-      const angle = ((i + 0.5) / agentNodes.length) * TAU;
-      const radius = RING_RADIUS.agent * bands[i % bands.length];
+      const band = i % bandCount;
+      const slot = Math.floor(i / bandCount);
+      // 交错：奇数档整体偏移半个槽位，两档的点不会落在同一条半径线上。
+      const stagger = band % 2 === 0 ? 0 : 0.5;
+      // 稀疏场景、以及 2D 视图（projected=false）都用等角均分；
+      // 只有 3D 才按投影弧长均分——2D 是正视图，用弧长均分反而会让两侧变密。
+      // 末档的 (slot + 0.5 + stagger) 会略微越过 perBand（交错多半槽），必须归一化，
+      // 否则角标可能 >2π（实测 7.54，被单测「角标归一化到 [0,2π)」抓到）。
+      // 非投影（2D）与稀疏场景用**按节点序号**的等角均分：这样相邻两个 Agent 的角度
+      // 恒差一步、且落在不同半径上（单测「Agent 环按成员方位均分整圈」就是这条）。
+      // 只有 3D 密集场景才按投影弧长均分（那里相邻点跨档，角度自然不再等距）。
+      const angle = normalize((sparse || !projected)
+        ? ((i + 0.5) / agentNodes.length) * TAU
+        : angleAtArc((slot + 0.5 + stagger) / perBand));
+      const radius = RING_RADIUS.agent * (innerBand + step * band);
       agent.angle = angle;
       agent.radius = radius;
       const pt = polar(radius, angle);
@@ -499,7 +596,7 @@ export function buildLegionLayout(input: LegionInput): LegionLayout {
       collapsed: nodes.filter(n => n.kind === 'group' && n.collapsed).length,
     },
     rings: [
-      { ring: 1, radius: deptRadius(1, depth) },
+      { ring: 1, radius: deptRadius(1, depth, options.groupRadius) },
       { ring: 2, radius: RING_RADIUS.person },
       { ring: 3, radius: RING_RADIUS.agent },
     ],
@@ -557,7 +654,15 @@ export function nearestDept(nodeId: string, nodes: LegionNode[]): LegionNode | n
   if (!cur) return null;
   for (let parent = cur.parentId ? byId.get(cur.parentId) : null; parent; parent = parent.parentId ? byId.get(parent.parentId) : null) {
     if (parent.kind !== 'group') continue;
-    if (parent.label === UNGROUPED || parent.label === ORPHAN_GROUP || parent.id.startsWith('dept:unknown:')) return null;
+    // 合成分组（无部门 / 无主 / 未知部门）不是真实部门，不能当「所属部门」返回。
+    // 2026-11-11（#3070）：未知部门改为**聚合**后 id 变成 `dept:unknown`（不再带 `:<id>` 后缀），
+    // 原来的 startsWith('dept:unknown:') 就漏掉了它 ⇒ 聚合组会被当成真实部门返回。
+    // 这里改成按「合成 id 前缀」判断，并把冲突后缀（~2）一并覆盖。
+    const synthetic = (id: string) =>
+      id === 'dept:none' || id.startsWith('dept:none~') ||
+      id === 'dept:orphans' || id.startsWith('dept:orphans~') ||
+      id === 'dept:unknown' || id.startsWith('dept:unknown~');
+    if (parent.label === UNGROUPED || parent.label === ORPHAN_GROUP || synthetic(parent.id)) return null;
     return parent;
   }
   return null;

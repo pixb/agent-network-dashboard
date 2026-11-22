@@ -11,13 +11,19 @@
  *  (R37) and utils.ts::timeAgo all mirrored the same SQL→UTC rewrite;
  *  one source of truth here. */
 
-/** Parse a hub timestamp to ms-since-epoch, treating SQL-style strings
- *  as UTC. ISO strings (with `T`) bypass the rewrite and are parsed as-is.
+/** Parse a hub timestamp to ms-since-epoch, treating zone-less strings as UTC.
+ *
+ *  🔴 只补 `Z` 给「带空格」的 SQL 格式是不够的：CommHub 的 /api/tasks 实测回的是
+ *  `2026-11-16T19:18:08`（**带 T、无时区**）。旧实现遇到带 T 的直接原样解析，
+ *  浏览器按本地时区解释 ⇒ 本机 UTC+8 下整段时间偏移 8 小时：
+ *  实测同一份 200 条失败任务，按 UTC = 200 条在 24h 内，按本地 = 162 条。
+ *  现在两种无时区写法（空格分隔 / 带 T）都补 `Z`；已有 Z 或 ±HH:MM 的原样保留。
  *  Returns null for empty / unparseable input. */
 export function parseHubTime(dateStr: string | null | undefined): number | null {
   if (!dateStr) return null;
-  const iso = dateStr.includes('T') ? dateStr : dateStr.replace(' ', 'T') + 'Z';
-  const t = Date.parse(iso);
+  const iso = dateStr.includes('T') ? dateStr : dateStr.replace(' ', 'T');
+  const withTz = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(iso) ? iso : `${iso}Z`;
+  const t = Date.parse(withTz);
   return Number.isFinite(t) ? t : null;
 }
 
@@ -51,11 +57,13 @@ export function relativeAgo(dateStr: string | null | undefined): string | null {
   const t = parseHubTime(dateStr);
   if (t === null) return null;
   const s = Math.floor((Date.now() - t) / 1000);
-  if (s < 0) return 'just now';
-  if (s < 60) return `${s}s ago`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
+  // `.577`：文案门此前抓不到相对时间——它只在"慢"或滚动到某处时才出现，
+  // 而截图里 /messages 的消息头就是 "2s ago / 1m ago"。中文界面里这属于漏网英文。
+  if (s < 0) return '刚刚';
+  if (s < 60) return `${s} 秒前`;
+  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
+  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
+  return `${Math.floor(s / 86400)} 天前`;
 }
 
 /** Loop R7 (跨面一致性): WeChat-style contextual timestamp shared by the
@@ -83,4 +91,19 @@ export function formatWeChatTime(value: string | null | undefined): string {
     ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
   }).format(d);
   return `${md} ${hm}`;
+}
+
+/** 把 Hub 时间戳格式化成"本地时间"字符串（`.616`）。
+ *
+ *  为什么需要：信息卡此前直接把 `2026-11-18 12:30:26`（UTC）渲染出来，
+ *  本机 UTC+8 下用户看到的时间比真实时间早 8 小时，会把"34 秒前的心跳"读成"8 小时前"。
+ *  解析用 parseHubTime（无时区按 UTC），格式化用本地时区 —— 两者缺一不可。
+ *  返回空串表示"没有值"，调用方据此显示占位符，不要显示 1970。
+ */
+export function formatHubTime(dateStr: string | null | undefined): string {
+  const ms = parseHubTime(dateStr);
+  if (ms === null) return '';
+  const d = new Date(ms);
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
 }

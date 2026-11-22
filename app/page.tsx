@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, memo } from 'react';
+import { useState, useRef, memo, useEffect } from 'react';
 import Link from 'next/link';
 import { StatsBar } from './components/StatsBar';
 import { TopoGraph } from './components/TopoGraph';
@@ -66,12 +66,21 @@ export default function Dashboard() {
   // 以前回退是拉 tasks?limit=500（生产实测 665,867 B）；现在改叫服务端计数端点
   //（/api/hub/task-stats，回几百字节），浏览器不再为 5 个数字下载 666 KB。
   const statsHasTaskStatus = Boolean(stats?.tasks?.by_status?.length);
-  const { taskStats: fallbackTaskStats } = useTaskStats(stats != null && !statsHasTaskStatus);
+  const { taskStats: fallbackTaskStats, loaded: fallbackLoaded, error: fallbackError } = useTaskStats(stats != null && !statsHasTaskStatus);
   const [showTopo, setShowTopo] = useState(typeof window !== 'undefined' && window.innerWidth >= 1024);
   const cmd = useCommandCenter();
   // R8: one page-level unread computation; counts flow to memo'd cards as props.
   const { unreadCount, lastActivityAt } = useChatUnread();
   const [agentFilter, setAgentFilter] = useState<'all' | 'working' | 'idle' | 'offline'>('all');
+  // 首页节点列表首屏限流（.516）：421 个节点原本一次全渲染 ⇒ 手机 docH 83,000px、
+  // main 内 2962 个 div。这里按 60（桌面）/ 40（手机）一批渲染，其余点「显示更多」逐批展开。
+  // 初始值固定 60 而不是按宽度取，避免 SSR 与首帧不一致引发 hydration 警告；
+  // 窄屏在挂载后一次性下调到 40。
+  const [visibleCount, setVisibleCount] = useState(60);
+  const pageStep = () => (typeof window !== 'undefined' && window.innerWidth < 1024 ? 40 : 60);
+  useEffect(() => {
+    if (window.innerWidth < 1024) setVisibleCount(40);
+  }, []);
   // #84: last node.renamed event — passed to TopoGraph so an open chat
   // popover follows the rename instead of pointing at a dead alias. `ts`
   // makes the effect re-fire even when the same from/to repeats.
@@ -142,6 +151,10 @@ export default function Dashboard() {
     Object.assign(taskStats, fallbackTaskStats);
   }
 
+  // `.619`：统计是否已经读到（决定显示数字还是「读取中」）。
+  // 两条路径任一完成即算读到：/api/stats 自带 by_status，或兜底端点的 SWR 已返回。
+  const taskStatsReady = statsHasTaskStatus || fallbackLoaded;
+
   // R29 (通信龙批准): 'working' demoted from sort key to visual badge —
   // it flipped constantly on the live fleet and reshuffled ~100 cards per
   // 12s window (measured [100,101,100] ×3). WeChat doesn't reorder your
@@ -168,7 +181,7 @@ export default function Dashboard() {
   });
 
   return (
-    <div className="min-h-screen bg-[#0b0b0d] text-gray-100 p-4 sm:p-6">
+    <div className="min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] bg-[#0b0b0d] text-gray-100 p-4 sm:p-6">
       <StatsBar online={online} working={working} total={total} presenceUnknown={presenceUnknown} />
 
       {/* #217 S5 (Vincent: "极简极简，这些都可以放到设置里面去"): the
@@ -181,16 +194,28 @@ export default function Dashboard() {
           9-status colored chip wall is now a single quiet line — the
           only two numbers that drive action are running and failed;
           everything else lives on /tasks. */}
-      {Object.keys(taskStats).length > 0 && (
-        <section className="mb-4 sm:mb-6 flex items-center justify-between rounded-lg bg-[var(--bg-secondary)] px-4 py-2.5 text-xs">
+      {/* `.621`：不再用"有数据才渲染"守门 —— 那样占位分支永远不可达（.620 实测占位态从未出现）。
+          统计条常驻：未读到显示占位，读到显示数字。 */}
+      <section className="mb-4 sm:mb-6 flex items-center justify-between rounded-lg bg-[var(--bg-secondary)] px-4 py-2.5 text-xs">
           <div className="text-gray-400 tabular-nums">
-            <span className={taskStats['running'] ? 'text-green-400' : 'text-gray-500'}>{taskStats['running'] || 0} running</span>
-            <span className="text-gray-600"> &middot; </span>
-            <span className={taskStats['failed'] ? 'text-red-400' : 'text-gray-500'}>{taskStats['failed'] || 0} failed</span>
+            {taskStatsReady ? (
+              <>
+                <span className={taskStats['running'] ? 'text-green-400' : 'text-gray-500'}>{taskStats['running'] || 0} 运行中</span>
+                <span className="text-gray-600"> &middot; </span>
+                <span className={taskStats['failed'] ? 'text-red-400' : 'text-gray-500'}>{taskStats['failed'] || 0} 失败</span>
+              </>
+            ) : (
+              // 读不到 ≠ 没有：占位而不是把整条藏起来，也不再显示 0。
+              // 失败与加载分开写：失败后继续显示"读取中"等于宣称一件没发生的事。
+              // 用 token 色而不是 text-gray-500：命名调色板类有 ratchet（不走 token、换主题不变色）。
+              <span className="text-[var(--fg-dim)]">{fallbackError ? '统计暂不可用' : '统计读取中…'}</span>
+            )}
           </div>
-          <Link href="/tasks" prefetch={false} className="text-[var(--accent-text)] hover:opacity-80">View all &rarr;</Link>
-        </section>
-      )}
+          {/* 命中区：链接外观只有 16px 高（与左侧计数同行，保持紧凑），
+              手机拇指点不准。透明 ::before 上下各扩 4px ⇒ 命中 24px（WCAG 2.2 SC 2.5.8 AA），
+              像素外观不变。做法与 HealthBanner / 军团图例一致。 */}
+          <Link href="/tasks" prefetch={false} className="relative text-[var(--accent-text)] hover:opacity-80 before:absolute before:inset-y-[-4px] before:inset-x-[-4px] before:content-['']">查看全部 →</Link>
+      </section>
 
       {/* #217 S5 (less is more): Quick Navigation stat cards, the nav
           rail, and Recent Activity are deleted. Every route they linked
@@ -223,7 +248,7 @@ export default function Dashboard() {
             onClick={() => setShowTopo(!showTopo)}
             className="text-xs text-gray-500 hover:text-gray-300 border border-gray-700/50 px-4 py-1.5 rounded-lg transition-colors hover:border-gray-600 cursor-pointer"
           >
-            {showTopo ? 'Hide Topology' : 'Show Topology'}
+            {showTopo ? '隐藏拓扑' : '显示拓扑'}
           </button>
         </div>
       )}
@@ -271,10 +296,10 @@ export default function Dashboard() {
         // Filter chip color keyed to status (round 34): working=green, idle=cyan,
         // offline=gray, all=neutral. Inline hex dots avoid Tailwind v4 purge.
         const chips: { key: typeof agentFilter; label: string; dot?: string }[] = [
-          { key: 'all',     label: 'All' },
-          { key: 'working', label: 'Working', dot: '#4ade80' },
-          { key: 'idle',    label: 'Idle',    dot: '#22d3ee' },
-          { key: 'offline', label: 'Offline', dot: '#6b7280' },
+          { key: 'all',     label: '全部' },
+          { key: 'working', label: '运行中', dot: '#4ade80' },
+          { key: 'idle',    label: '空闲', dot: '#22d3ee' },
+          { key: 'offline', label: '离线', dot: '#6b7280' },
         ];
         return (
           <>
@@ -283,9 +308,9 @@ export default function Dashboard() {
                 <button
                   key={c.key}
                   type="button"
-                  onClick={() => setAgentFilter(c.key)}
+                  onClick={() => { setAgentFilter(c.key); setVisibleCount(pageStep()); }}
                   disabled={counts[c.key] === 0 && c.key !== 'all'}
-                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
+                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
                     agentFilter === c.key
                       ? 'bg-[var(--accent)]/15 text-[var(--accent-text)]'
                       : 'text-gray-500 hover:text-gray-200 hover:bg-[var(--hover-tint)]'
@@ -305,13 +330,27 @@ export default function Dashboard() {
                 main area at lg is ~816px so 3 cols at ~272px each fits.
                 xl breakpoint auto-inherits lg=3 cols; 2xl bumps to 4. */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 sm:gap-4">
-              {filtered.map(s => (
+              {filtered.slice(0, visibleCount).map(s => (
                 <AgentCard key={s.alias} session={s} hasSse={isOnline(s)} sseCount={presenceSseCountFor(s, sseSessions) ?? 0} onChat={cmd.openTab} unreadCount={unreadCount(s.alias)} />
               ))}
             </div>
             {filtered.length === 0 && (
               <div className="mt-4 text-center text-xs text-gray-600">
-                No agents match &quot;{agentFilter}&quot; — <button onClick={() => setAgentFilter('all')} className="underline hover:text-gray-400">Show all</button>
+                没有符合「{agentFilter}」的 Agent —— <button onClick={() => setAgentFilter('all')} className="underline hover:text-gray-400">全部显示</button>
+              </div>
+            )}
+            {filtered.length > visibleCount && (
+              <div className="mt-3 flex flex-col items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(v => v + pageStep())}
+                  className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--fg-muted)] transition-colors hover:bg-[var(--hover-tint)]"
+                >
+                  显示更多（还有 {filtered.length - visibleCount} 个）
+                </button>
+                <span className="text-[11px] text-[var(--fg-dim)]">
+                  已显示 {Math.min(visibleCount, filtered.length)} / {filtered.length}
+                </span>
               </div>
             )}
           </>

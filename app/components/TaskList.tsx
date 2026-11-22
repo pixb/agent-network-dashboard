@@ -3,7 +3,7 @@
 import { AliasAvatar } from './AliasAvatar';
 import { relativeAgo } from '../lib/time';
 import { previewContent } from './utils';
-import { STATUS_DOT_HEX } from '../lib/status';
+import { STATUS_DOT_HEX, STATUS_LABEL } from '../lib/status';
 
 // Task-list rail for the /tasks two-column layout (类飞书 "list + detail").
 // Rendered inside TasksView's <aside> — this file is intentionally small
@@ -46,7 +46,7 @@ export function TaskList({
   return (
     <div
       data-testid="task-list-rail"
-      className="flex flex-col h-full max-h-screen overflow-y-auto"
+      className="flex flex-col h-full max-h-screen max-lg:max-h-none max-lg:min-h-0 max-lg:flex-1 overflow-y-auto"
     >
       {tasks.length === 0 ? (
         <div className="px-4 py-6 text-center text-xs text-[var(--fg-muted)]">
@@ -77,9 +77,9 @@ export function TaskList({
                       className="inline-block w-1.5 h-1.5 rounded-full shrink-0"
                       style={{ backgroundColor: STATUS_DOT_HEX[t.status] || '#6b7280' }}
                     />
-                    <span className="text-[11px] text-[var(--fg-muted)]">{t.status}</span>
+                    <span className="text-[11px] text-[var(--fg-muted)]">{STATUS_LABEL[t.status] ?? t.status}</span>
                     {t.priority === 'high' && (
-                      <span className="text-[11px] text-red-400 shrink-0">HIGH</span>
+                      <span className="text-[11px] text-red-400 shrink-0">高优</span>
                     )}
                     <span className="ml-auto shrink-0 text-[11px] tabular-nums text-[var(--fg-muted)]">
                       {timeAgo(t.created_at)}

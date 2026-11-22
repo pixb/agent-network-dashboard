@@ -217,14 +217,14 @@ function ScheduleHistory({ networkId, scheduleId }: { networkId: string; schedul
         <h3 className="text-sm font-medium text-[var(--fg)]">执行记录</h3>
         <button type="button" aria-disabled={state.status === 'loading'}
           onClick={() => { if (state.status !== 'loading') setAttempt(value => value + 1); }}
-          className="min-h-11 min-w-11 rounded-md px-3 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] aria-disabled:opacity-50">
+          className="min-h-11 min-w-11 rounded-lg px-3 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] aria-disabled:opacity-50">
           {state.status === 'loading' ? '读取中…' : state.status === 'error' ? '重试' : '刷新记录'}
         </button>
       </div>
       {state.status === 'loading' && <p role="status" className="text-sm text-[var(--fg-dim)]">正在读取执行记录…</p>}
       {state.status === 'error' && <p role="alert" className="text-sm text-[var(--danger)] [overflow-wrap:anywhere]">{state.message}</p>}
       {state.status === 'ready' && (state.runs.length === 0 ? <p className="text-sm text-[var(--fg-dim)]">暂无执行记录</p> : (
-        <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-[var(--fg-dim)]"><tr><th className="pb-2">计划时间</th><th>状态</th><th>Task ID</th><th>错误</th></tr></thead><tbody>{state.runs.map(run => <tr key={run.run_id} className="border-t border-[var(--col-hairline)] text-[var(--fg-muted)]"><td className="py-2">{formatTime(run.scheduled_for)}</td><td>{run.status}</td><td className="font-mono">{run.task_id?.slice(0, 12) || '—'}</td><td className="text-[var(--danger)]">{run.error_code || '—'}</td></tr>)}</tbody></table></div>
+        <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-[var(--fg-dim)]"><tr><th className="pb-2">计划时间</th><th>状态</th><th>任务 ID</th><th>错误</th></tr></thead><tbody>{state.runs.map(run => <tr key={run.run_id} className="border-t border-[var(--col-hairline)] text-[var(--fg-muted)]"><td className="py-2">{formatTime(run.scheduled_for)}</td><td>{run.status}</td><td className="font-mono">{run.task_id?.slice(0, 12) || '—'}</td><td className="text-[var(--danger)]">{run.error_code || '—'}</td></tr>)}</tbody></table></div>
       ))}
     </div>
   );
@@ -238,11 +238,32 @@ export default function ScheduledTasksPage() {
   return <ScheduledTasks key={networkId} networkId={networkId} />;
 }
 
+/**
+ * Hub 的权限类错误码是给程序看的（user_token_required / forbidden / 403）。
+ * 直接铺到界面上时，用户只看到一串英文，既不知道"为什么看不到数据"，也不知道下一步能做什么——
+ * 而列表同时渲染成「还没有 Hub 定时任务」，会把"没权限"误读成"本来就没有计划"。
+ * 这里把已知码翻成人话 + 出口；未知错误原样透出（不丢信息）。
+ */
+function describeLoadError(raw: string): { reason: string; hint: string } | null {
+  const text = raw.toLowerCase();
+  if (text.includes('user_token_required') || text.includes('forbidden') || text.includes('403')) {
+    return {
+      reason: '当前会话没有读取 Hub 定时任务的权限（需要用户登录 / admin 账号）。',
+      hint: '用 admin 账号登录后刷新；节点令牌只能接收任务，不能管理 Hub 计划表。',
+    };
+  }
+  if (text.includes('network')) {
+    return { reason: '还没有确定当前网络。', hint: '先在左侧选择网络，再查看定时任务。' };
+  }
+  return null;
+}
 function ScheduledTasks({ networkId }: { networkId: string }) {
   const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
   const [nodes, setNodes] = useState<NodeRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // 读取失败与「操作失败」分开：前者要替换列表（避免空态误导），后者只做顶部提示
+  const [loadError, setLoadError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<ScheduleRow | null>(null);
   const [busy, setBusy] = useState(false);
@@ -265,7 +286,8 @@ function ScheduledTasks({ networkId }: { networkId: string }) {
   const query = networkId ? `?network_id=${encodeURIComponent(networkId)}` : '';
   const load = useCallback(async () => {
     if (!networkId) {
-      setSchedules([]); setNodes([]); setLoading(false); setError('请先在左侧选择一个网络');
+      setSchedules([]); setNodes([]); setLoading(false); setError('');
+      setLoadError('请先在左侧选择一个网络');
       return;
     }
     try {
@@ -280,8 +302,9 @@ function ScheduledTasks({ networkId }: { networkId: string }) {
       setSchedules(scheduleData.schedules || []);
       setNodes((nodeData.nodes || []).filter((n: NodeRow) => n.node_id && n.alias));
       setError('');
+      setLoadError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setLoadError(e instanceof Error ? e.message : String(e));
     } finally {
       setLoading(false);
     }
@@ -442,9 +465,11 @@ function ScheduledTasks({ networkId }: { networkId: string }) {
           <h1 className="text-2xl font-bold text-[var(--fg)] lg:ml-0 ml-10">定时任务</h1>
           <p className="mt-1 text-sm text-[var(--fg-dim)]">由 Hub 统一调度；节点只接收普通任务，离线时自动排队。</p>
         </div>
-        <button type="button" onClick={openCreate} className="rounded-lg bg-[var(--hl)] px-4 py-2 text-sm font-semibold text-[var(--bg)] hover:opacity-90">
-          {showForm && !editing ? '收起' : '新建计划'}
-        </button>
+        {!loadError && (
+          <button type="button" onClick={openCreate} className="rounded-lg bg-[var(--hl)] px-4 py-2 text-sm font-semibold text-[var(--bg)] hover:opacity-90">
+            {showForm && !editing ? '收起' : '新建计划'}
+          </button>
+        )}
       </div>
 
       {error && <div className="mb-5 rounded-lg border border-[var(--danger)] bg-[var(--hover-tint)] px-4 py-3 text-sm text-[var(--danger)]">{error}</div>}
@@ -469,7 +494,31 @@ function ScheduledTasks({ networkId }: { networkId: string }) {
         </section>
       )}
 
-      {loading ? <div className="py-20 text-center text-[var(--fg-dim)]">加载中…</div> : (() => {
+      {loading ? <div className="py-20 text-center text-[var(--fg-dim)]">加载中…</div> : loadError ? (
+        (() => {
+          const friendly = describeLoadError(loadError);
+          return (
+            <div
+              data-testid="schedules-load-error"
+              role="alert"
+              className="rounded-2xl border border-[var(--danger)] bg-[var(--bg-secondary)] p-6 text-sm"
+            >
+              <p className="font-semibold text-[var(--danger)]">
+                {friendly ? friendly.reason : `读取定时任务失败：${loadError}`}
+              </p>
+              {friendly && <p className="mt-2 text-[var(--fg-muted)]">{friendly.hint}</p>}
+              <p className="mt-3 font-mono text-xs text-[var(--fg-dim)]">原始错误：{loadError}</p>
+              <button
+                type="button"
+                onClick={() => void load()}
+                className="mt-4 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--fg-muted)] hover:text-[var(--fg)]"
+              >
+                重试
+              </button>
+            </div>
+          );
+        })()
+      ) : (() => {
         // Cancelled schedules are terminal — hide them from the default view.
         // Server still stores history for the audit trail, but the list is
         // meant for "what's on the calendar going forward", not "what ever
@@ -483,7 +532,7 @@ function ScheduledTasks({ networkId }: { networkId: string }) {
         <section key={row.schedule_id} className="rounded-2xl bg-[var(--bg-secondary)] p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><h2 className="font-semibold text-[var(--fg)]">{row.name}</h2><span className={`rounded-full bg-[var(--hover-tint)] px-2 py-0.5 text-xs ${row.status === 'active' ? 'text-[var(--success)]' : row.status === 'paused' ? 'text-[var(--warning)]' : 'text-[var(--fg-dim)]'}`}>{row.status}</span></div><p className="mt-1 text-sm text-[var(--hl)]">{row.target_alias}</p><p className="mt-2 line-clamp-2 text-sm text-[var(--fg-muted)]">{row.task_content}</p><p className="mt-3 text-xs text-[var(--fg-dim)]">{describeSchedule(row.schedule, row.timezone)} · {describeMisfire(row.misfire_policy)} · 下次 {formatTime(row.next_run_at)} · 上次 {formatTime(row.last_run_at)}</p></div>
-            <div className="flex flex-wrap gap-2"><button type="button" disabled={busy || !['active','paused'].includes(row.status)} onClick={() => openEdit(row)} className="rounded-md px-3 py-1.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]">编辑</button><button type="button" disabled={busy || !['active','paused'].includes(row.status)} onClick={() => mutate(row, 'toggle')} className="rounded-md px-3 py-1.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]">{row.status === 'active' ? '暂停' : '恢复'}</button><button type="button" disabled={busy || row.status === 'cancelled'} onClick={() => mutate(row, 'run')} className="rounded-md px-3 py-1.5 text-xs text-[var(--hl)] hover:bg-[var(--hover-tint)]">立即执行</button><button type="button" onClick={() => openHistory(row)} aria-expanded={historyFor === row.schedule_id} aria-controls={`schedule-history-${row.schedule_id}`} className="min-h-11 min-w-11 rounded-md px-3 py-1.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]">记录</button><button type="button" disabled={busy || row.status === 'cancelled'} onClick={() => mutate(row, 'cancel')} className="rounded-md px-3 py-1.5 text-xs text-[var(--danger)] hover:bg-[var(--hover-tint)]">取消</button></div>
+            <div className="flex flex-wrap gap-2"><button type="button" disabled={busy || !['active','paused'].includes(row.status)} onClick={() => openEdit(row)} className="rounded-lg px-3 py-1.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]">编辑</button><button type="button" disabled={busy || !['active','paused'].includes(row.status)} onClick={() => mutate(row, 'toggle')} className="rounded-lg px-3 py-1.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]">{row.status === 'active' ? '暂停' : '恢复'}</button><button type="button" disabled={busy || row.status === 'cancelled'} onClick={() => mutate(row, 'run')} className="rounded-lg px-3 py-1.5 text-xs text-[var(--hl)] hover:bg-[var(--hover-tint)]">立即执行</button><button type="button" onClick={() => openHistory(row)} aria-expanded={historyFor === row.schedule_id} aria-controls={`schedule-history-${row.schedule_id}`} className="min-h-11 min-w-11 rounded-lg px-3 py-1.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]">记录</button><button type="button" disabled={busy || row.status === 'cancelled'} onClick={() => mutate(row, 'cancel')} className="rounded-lg px-3 py-1.5 text-xs text-[var(--danger)] hover:bg-[var(--hover-tint)]">取消</button></div>
           </div>
           {historyFor === row.schedule_id && <div id={`schedule-history-${row.schedule_id}`} role="region" aria-label={`${row.name}的执行记录`}><ScheduleHistory networkId={networkId} scheduleId={row.schedule_id} /></div>}
         </section>

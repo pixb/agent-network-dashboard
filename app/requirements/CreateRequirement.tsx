@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { projectOptions, type RequirementProject } from '../lib/requirement-projects';
+import { useFocusTrap } from '../lib/focus-trap';
 
 const PRIORITIES = [
   { key: 'normal', label: '普通' },
@@ -38,6 +39,11 @@ export function CreateRequirement({ networkId, onCreated }: {
   const [error, setError] = useState('');
   const nameRef = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  // `.635`：该弹窗声明了 aria-modal，但此前无 Tab 容纳 —— 焦点会跑到遮罩背后。
+  // 注意：本组件**常驻挂载**、弹窗由内部 `open` 条件渲染，所以必须传 `open`。
+  // 传 `true` 时 effect 在挂载那一刻执行，此时 panelRef 还是 null ⇒ 陷阱根本不生效
+  //（实测 Tab×30 逃逸 19 次才发现的）。
+  useFocusTrap(open, panelRef);
 
   useEffect(() => {
     if (!open) return;
@@ -110,7 +116,7 @@ export function CreateRequirement({ networkId, onCreated }: {
         type="button"
         data-testid="requirements-create-open"
         onClick={() => { setOpen(true); setError(''); }}
-        className="rounded-md bg-[var(--hl)] px-2.5 py-1.5 text-xs font-medium text-[var(--bg)] transition-opacity hover:opacity-90"
+        className="rounded-lg bg-[var(--hl)] px-2.5 py-1.5 text-xs font-medium text-[var(--bg)] transition-opacity hover:opacity-90"
       >
         新建需求
       </button>
@@ -187,9 +193,9 @@ export function CreateRequirement({ networkId, onCreated }: {
               </label>
               {error && <p role="alert" className="text-xs text-[var(--danger)]">{error}</p>}
               <div className="flex items-center justify-end gap-2 pt-1">
-                <button type="button" onClick={() => { if (!busy) setOpen(false); }} className="rounded-md px-2.5 py-1.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)]">取消</button>
+                <button type="button" onClick={() => { if (!busy) setOpen(false); }} className="rounded-lg px-2.5 py-1.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)]">取消</button>
                 <button type="button" onClick={() => void submit()} disabled={busy} data-testid="requirements-create-submit"
-                  className="rounded-md bg-[var(--hl)] px-3 py-1.5 text-xs font-medium text-[var(--bg)] disabled:opacity-60">
+                  className="rounded-lg bg-[var(--hl)] px-3 py-1.5 text-xs font-medium text-[var(--bg)] disabled:opacity-60">
                   {busy ? '创建中…' : '创建'}
                 </button>
               </div>

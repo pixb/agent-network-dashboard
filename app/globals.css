@@ -52,6 +52,9 @@ body {
   --bg:           #111113;
   --bg-secondary: #18181b;
   --bg-elevated:  #222227;
+  /* 控件高度刻度（.448）：日志面板的行内控件统一 22px。
+     之前同一个数值被抄了 4 份，调一次要改 4 处——这里定义为变量，引用它。 */
+  --control-h:    22px;
   --fg:           #ededef;
   --fg-muted:     #a1a1aa;
   --fg-dim:       #8b8b95;
@@ -182,7 +185,9 @@ nothing blurs. */
    根因是 `max-h-10 overflow-hidden leading-5` 的摘要卡：字放大 1.3 倍后
    2 行变成 52px，但 max-height 与 line-height 仍是固定值（40 / 20），
    于是裁在行中间。这里让这几档跟着 --font-scale 走，2 行仍是完整 2 行。 */
-[data-font] .leading-4 { line-height: calc(1rem * var(--font-scale)) !important; }
+/* leading-4 刻意**不**随字号缩放：它几乎只用于 h-4（16px）的角标/徽标，
+   容器高度是固定的 16px。若把行高放大到 20.8px，文字会溢出圆角胶囊。
+   需要跟随缩放的是「容器也一起放大」的场景（max-h-* 摘要卡，见上面的规则）。 */
 [data-font] .leading-5 { line-height: calc(1.25rem * var(--font-scale)) !important; }
 [data-font] .leading-6 { line-height: calc(1.5rem * var(--font-scale)) !important; }
 [data-font] .max-h-8 { max-height: calc(2rem * var(--font-scale)) !important; }
@@ -1616,7 +1621,14 @@ joining the R145
 /* 小控件圆角（item = 8）：由 app/lib/useRadiusTier.ts 在挂载后按**渲染高度**打标
    （≤32 高 → data-radius-tier="item"）。CSS 看不到自身高度，故这里只认标签。 */
 [data-radius-tier="item"] {
-  border-radius: 8px !important;
+  /* tier 只表示「角色 = item，上限 8px」；实际圆角由 useRadiusTier 按 r/h 规则算出：
+       h ≥ 24 → 8px · 18 ≤ h < 24 → 6px · h < 18 → 4px
+     （设计师 2026-11-11 裁定：上限与判据分离，两者不再互相覆盖） */
+  /* 默认值取「下界」4px 而不是上界 8px：--item-radius 由 JS 在客户端写入，
+     首帧（JS 未跑）若按 8px 渲染，16px 控件会先成药丸、水合后再变 4px ⇒ 一次可见跳变。
+     取 4px ⇒ 占多数的小控件首帧即正确；只有 ≥18px 的控件会 4→6/8 变圆一次（方向更不刺眼）。
+     （与 .482 处理 reduced-motion 同源：避免首帧先按默认值渲染再纠正。） */
+  border-radius: var(--item-radius, 4px) !important;
 }
 
 /* 控件圆角对齐客户端 radius.control = 12（第二批）。
@@ -2394,7 +2406,18 @@ html[data-legion-present='1'] [data-app-shell-nav] {
 
 /* 演示态是整屏画面：应用级的固定浮层（右侧 Servers 抽屉把手等）要一起让位，
    否则投屏/录屏时会在舞台之外留一个可点的黑框（`.310` 实拍在右上角）。 */
-html[data-legion-present='1'] [aria-label='Servers panel'] {
+/* `.567`：原来按英文 aria-label 选择，界面中文化后选择器失效、演示模式里
+   服务器抽屉重新露出来（legion 套件 present:noStrayOverlays 抓到的就是它）。
+   改用 data-servers-drawer 稳定钩子。 */
+html[data-legion-present='1'] [data-servers-drawer] {
+  display: none;
+}
+
+/* `.622`：顶部健康横幅同样是"界面"。演示/投屏第一屏若挂着一行红色告警
+   （「近 24 小时 N 个任务失败」），画面就不是军团而是运维面板。
+   实测 .621：进入演示后侧栏已隐藏、画布铺满 1440×900、正文 562→264 字符，
+   但横幅仍在、正文仍含「任务失败」。这里让它一并不显示。 */
+html[data-legion-present='1'] .anet-health-banner {
   display: none;
 }
 

@@ -273,7 +273,7 @@ function AttachmentPreviews({ text, onOpen }: { text: string; onOpen: (url: stri
   return (
     <div className="mt-2 grid grid-cols-2 gap-2">
       {urls.map((url) => (
-        <ChatImage key={url} src={url} alt="Dashboard attachment" thumbClass="h-28 w-full rounded-lg border border-[var(--accent)]/20" onOpen={onOpen} />
+        <ChatImage key={url} src={url} alt="Dashboard 附件" thumbClass="h-28 w-full rounded-lg border border-[var(--accent)]/20" onOpen={onOpen} />
       ))}
     </div>
   );
@@ -493,7 +493,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useSSE } from '../lib/useSSE';
 import { useNetworkId } from '../lib/network-context';
-import { useHealth } from '../lib/hooks';
+import { useHealth, useSessions } from '../lib/hooks';
 import { useMuted } from '../lib/chat-mute';
 import { markChatRead } from '../lib/chat-unread';
 import { readDraft, writeDraft } from '../lib/chat-drafts';
@@ -560,7 +560,7 @@ function buildMdComponents(onImageClick?: (url: string) => void) {
 
 const MarkdownContent = memo(function MarkdownContent({ text, onImageClick }: { text: string; onImageClick?: (url: string) => void }) {
   const components = useMemo(() => buildMdComponents(onImageClick), [onImageClick]);
-  if (!text) return <span className="text-[var(--fg-dim)] italic">No content</span>;
+  if (!text) return <span className="text-[var(--fg-dim)] italic">无内容</span>;
   return (
     <div className="break-words leading-relaxed">
       <ReactMarkdown
@@ -654,6 +654,10 @@ export function TaskChatPanel({ alias, onClose, inline, availableNodes, active, 
   // (#214 "one definition"); useHealth is SWR-deduped with the page-level
   // poll, so this adds no extra requests while Overview is mounted.
   const { health } = useHealth();
+  // @ 提及候选：用与页面**同一个 SWR key**（status?lite=1&network_id=…）取会话，
+  // 而不是裸 fetch —— 裸 fetch 会绕过 SWR 缓存，在 /nodes 首页额外打一次 258 KB
+  // （实测 6.5s 窗口内 status 出现 3 次：页面 1 + 本次裸取 1 + 轮询 1）。
+  const { sessions: mentionSessions } = useSessions({ lite: true });
   const chatMuted = useMuted(alias);
   const sseOnline = (() => {
     const m = health?.sse_sessions;
@@ -773,17 +777,15 @@ export function TaskChatPanel({ alias, onClose, inline, availableNodes, active, 
     // "hub row hasn't flipped to offline yet". Fetch health alongside
     // status so we can filter by presence.isOnline (SSE-reachable)
     // rather than the retired `status !== 'offline'` predicate.
-    Promise.all([
-      fetch('/api/hub/status').then(r => r.ok ? r.json() : { sessions: [] }),
-      fetch('/api/hub/health').then(r => r.ok ? r.json() : {}),
-    ]).then(([d, health]: [{ sessions?: { alias: string; status: string; network_id?: string }[] }, { sse_sessions?: Record<string, number> }]) => {
-      const sessions = d.sessions || [];
-      const map: Record<string, string> = {};
-      for (const s of sessions) if (s.network_id) map[s.alias] = s.network_id;
-      aliasNetRef.current = map;
-      setMentionNodes(sessions.filter(s => presenceIsOnline(s, health?.sse_sessions)).map(s => s.alias));
-    }).catch(() => {});
-  }, [availableNodes]);
+    // 数据来自 useSessions（与页面同 key，SWR 去重）与 useHealth，二者都已在上方订阅；
+    // 这里只做投影与状态写入，不再发起任何网络请求。
+    const sessions = (mentionSessions ?? []) as { alias: string; status: string; network_id?: string }[];
+    if (!sessions.length) return;
+    const map: Record<string, string> = {};
+    for (const s of sessions) if (s.network_id) map[s.alias] = s.network_id;
+    aliasNetRef.current = map;
+    setMentionNodes(sessions.filter(s => presenceIsOnline(s, health?.sse_sessions)).map(s => s.alias));
+  }, [availableNodes, mentionSessions, health]);
 
   // Loop R9 (微信草稿): unsent text survives closing the panel, switching
   // conversations and refreshing, per conversation. Text only — File
@@ -1643,7 +1645,7 @@ export function TaskChatPanel({ alias, onClose, inline, availableNodes, active, 
               {loadingOlder ? (
                 <span className="w-4 h-4 border-2 border-[var(--accent)]/30 border-t-cyan-500 rounded-full animate-spin" />
               ) : (
-                <span>↑ Load earlier messages</span>
+                <span>↑ 加载更早的消息</span>
               )}
             </button>
           )}
@@ -1657,8 +1659,11 @@ export function TaskChatPanel({ alias, onClose, inline, availableNodes, active, 
               <svg aria-hidden className="mx-auto mb-3 h-8 w-8 text-[var(--fg-dim)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
               </svg>
-              <div className="text-[var(--fg-muted)] text-sm">Start a conversation</div>
-              <div className="text-[var(--fg-dim)] text-xs mt-1">Send a task to {alias}</div>
+              <div className="text-[var(--fg-muted)] text-sm">开始对话</div>
+              {/* `.586`：无消息节点的空态副标题一直是英文（"Send a task to <alias>"），
+                  只有"没有历史消息的节点"才会渲染 → 文案门扫的样本通常有消息，从未覆盖到这里。
+                  加 data-composer-hint 让门在渲染时能取样。 */}
+              <div data-composer-hint className="text-[var(--fg-dim)] text-xs mt-1">给 {alias} 派个任务</div>
             </div>
           )}
           {/* Vincent tg923 + timeout-degrade: both bounded attempts failed —
@@ -1866,8 +1871,8 @@ export function TaskChatPanel({ alias, onClose, inline, availableNodes, active, 
                 onChange={e => { handleInputChange(e.target.value); autoResize(e.target); }}
                 onKeyDown={handleKeyDown}
                 onPaste={handlePaste}
-                placeholder={`Message ${alias}...`}
-                aria-label={`Message ${alias}`}
+                placeholder={`发消息给 ${alias}…`}
+                aria-label={`发消息给 ${alias}`}
                 rows={1}
                 className="w-full bg-[var(--bg-secondary)] border border-[var(--border)] rounded-2xl px-3 py-2.5 pr-[6.75rem] text-base sm:px-4 sm:pr-24 sm:text-sm text-[var(--fg)] placeholder-[var(--fg-dim)] focus:border-[var(--accent)]/40 focus:outline-none resize-none transition-colors"
               />
@@ -1890,7 +1895,7 @@ export function TaskChatPanel({ alias, onClose, inline, availableNodes, active, 
                   aria-pressed={recording}
                   data-testid="chat-voice-toggle"
                   title={recording ? t('停止录音', 'Stop recording') : t('录一段语音', 'Record voice message')}
-                  className={`inline-flex min-h-[44px] min-w-[44px] -my-3 items-center justify-center rounded sm:min-h-0 sm:min-w-0 sm:m-0 sm:p-1 cursor-pointer hover:bg-[var(--accent)]/10 ${recording ? 'text-[var(--danger)]' : 'text-[var(--fg-dim)] hover:text-[var(--accent-text)]'}`}
+                  className={`inline-flex min-h-[44px] min-w-[44px] -my-3 items-center justify-center rounded sm:min-h-0 sm:min-w-0 sm:m-0 sm:p-1 relative before:absolute before:-inset-1 before:content-[''] cursor-pointer hover:bg-[var(--accent)]/10 ${recording ? 'text-[var(--danger)]' : 'text-[var(--fg-dim)] hover:text-[var(--accent-text)]'}`}
                 >
                   {recording ? (
                     <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -1905,9 +1910,9 @@ export function TaskChatPanel({ alias, onClose, inline, availableNodes, active, 
                 {/* 窄屏隐藏：44px 的附件与语音按钮之后，这个下拉会把输入区再压掉一截
                     （实测 320 下按钮块占 125px，输入框 212px，留给文本的只剩几十像素）。 */}
                 <select value={priority} onChange={e => setPriority(e.target.value)}
-                  aria-label="Priority"
-                  title="Priority"
-                  className="hidden bg-transparent text-[11px] text-[var(--fg-dim)] focus:outline-none cursor-pointer sm:block">
+                  aria-label="优先级"
+                  title="优先级"
+                  className="hidden bg-transparent text-[11px] text-[var(--fg-dim)] focus:outline-none cursor-pointer sm:block sm:min-h-6">
                   <option value="normal">N</option>
                   <option value="high">H</option>
                   <option value="low">L</option>
@@ -1917,7 +1922,7 @@ export function TaskChatPanel({ alias, onClose, inline, availableNodes, active, 
             {/* R17 of #190: send button was p-2.5 + w-5 icon = ~40 x 40
                 hit zone, 4 px short of the iOS 44 px guideline on
                 the short axis. Bump to inline-flex + min-h/w 44. */}
-            <button onClick={send} aria-label="Send message" disabled={sending || (!input.trim() && attachedFiles.length === 0)}
+            <button onClick={send} aria-label="发送消息" disabled={sending || (!input.trim() && attachedFiles.length === 0)}
               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center bg-[var(--accent)] hover:opacity-90 disabled:bg-[var(--border)] disabled:text-[var(--fg-dim)] text-[var(--accent-fg)] rounded-xl transition-all shrink-0 active:scale-95">
               {sending ? (
                 <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -1963,9 +1968,12 @@ export function TaskChatPanel({ alias, onClose, inline, availableNodes, active, 
               ))}
             </div>
           )}
+          {/* `.574` 逐页双档体检抓到：这两句提示一直是英文（输入区下方，1366 最显眼）。
+              文案门此前扫不到它 —— SEL 只覆盖 nav/aside/header/button/h1-h4/label，
+              正文区里的提示语不在集合内。现加 data-composer-hint 让门能精确取样。 */}
           <div className="hidden sm:flex justify-between text-[11px] text-[var(--fg-dim)] mt-1.5">
-            <span>{input.includes('@') ? `Sending to: ${alias}` : `Type @ to mention another node`}</span>
-            <span>Enter to send · paste image</span>
+            <span data-composer-hint>{input.includes('@') ? `发送给：${alias}` : '输入 @ 可提及另一个节点'}</span>
+            <span data-composer-hint>回车发送 · 可直接粘贴图片</span>
           </div>
         </div>
         {lightbox && <ImageLightbox urls={lightbox.urls} initialIndex={lightbox.idx} opener={lightboxOpenerRef.current} onClose={() => setLightbox(null)} />}
@@ -2009,7 +2017,7 @@ export function TaskChatPanel({ alias, onClose, inline, availableNodes, active, 
               The chat panel close is high-frequency on mobile (user
               dismisses to scroll the underlying page); bump to a
               uniform 44 x 44 hit zone via inline-flex + min-h/w. */}
-          <button onClick={onClose} aria-label="Close chat" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--fg-muted)] hover:text-[var(--fg)] rounded-lg hover:bg-[var(--bg-elevated)]">
+          <button onClick={onClose} aria-label="关闭对话" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--fg-muted)] hover:text-[var(--fg)] rounded-lg hover:bg-[var(--bg-elevated)]">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>

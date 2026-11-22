@@ -4,7 +4,14 @@ import { useState, useRef, useEffect, useMemo, useSyncExternalStore } from 'reac
 import { timeAgo } from '../components/utils';
 import { useSessions, useHealth, useNodeLifecycle } from '../lib/hooks';
 import { useSWRConfig } from 'swr';
-import { CreateNodeWizard } from '../components/CreateNodeWizard';
+import dynamic from 'next/dynamic';
+// 首屏拆包第 1 步：新建节点向导 386 行，只有点「新建」才需要，
+// 静态引入会让它参与首屏水合。改成按需加载（ssr:false，弹层本身只在交互后出现）。
+// 判据见 deploy/perf/first-paint.mjs：ltTotal 不增加、firstRow 不退化。
+const CreateNodeWizard = dynamic(
+  () => import('../components/CreateNodeWizard').then((m) => ({ default: m.CreateNodeWizard })),
+  { ssr: false },
+);
 import { NodeLifecycleMenu } from '../components/NodeLifecycleMenu';
 import { EmptyState, NodesEmptyState } from '../components/EmptyState';
 import { AliasAvatar } from '../components/AliasAvatar';
@@ -13,6 +20,7 @@ import { isMuted, useMuteVersion } from '../lib/chat-mute';
 import { isPinned, usePinVersion } from '../lib/chat-pin';
 import { pinyinMatch, usePinyinReady } from '../lib/pinyin-match';
 import { useCollapsibleSearch } from '../components/CollapsibleSearch';
+import { shortModel, shortServer } from '../lib/node-format';
 import { NodeList } from '../components/NodeList';
 import { ChatPane } from '../components/ChatPane';
 import { useFillViewportHeight } from '../lib/main-scroll';
@@ -22,13 +30,7 @@ import { SESSION_STATUS_DOT_HEX } from '../lib/status';
 import { useChatUnread } from '../lib/chat-unread';
 import { t, useT } from '../lib/ui-lang';
 
-/** Round 81: shorten long server hostnames (Alibaba `iZ…oyZ` style)
- *  for table display. Returns the original string unchanged when ≤12
- *  chars. Full value should stay in `title=` for hover + screen-readers. */
-function shortServer(server: string | null | undefined): string {
-  if (!server) return '—';
-  return server.length > 12 ? `${server.slice(0, 8)}…` : server;
-}
+
 
 type ViewMode = 'list' | 'grid';
 
@@ -78,12 +80,21 @@ function DraftMark({ alias }: { alias: string }) {
   return <span className="shrink-0 text-[11px] text-red-400/90" aria-label={t('有未发送草稿', 'Unsent draft')}>{t('[草稿]', '[draft]')}</span>;
 }
 
-export function NodesView({ initialAlias = null }: { initialAlias?: string | null }) {
+export function NodesView({ initialAlias = null, initialSessions = null }: { initialAlias?: string | null; initialSessions?: Session[] | null }) {
   // 水合安全：首帧与 SSR 一致（英文），挂载后再切到浏览器语言（#182）。
   const t = useT();
-  const { sessions, isLoading: loading, error: loadError, mutate: mutateSessions } = useSessions();
-  const { health } = useHealth();
-  const { lifecycleByAlias, nodeIdByAlias, attrsByAlias } = useNodeLifecycle();
+  // lite=1：/api/status 全量 713 KB（402 会话，实测 2.9s；load 48 时 8.5s），
+  // 而列表只用 alias/status/agent/server/task/progress/model/… 这些字段。
+  // 投影后 204 KB（−71%）。ChatPane / ChatPopover 必须用同一个 key，否则会变成两次请求。
+  const { sessions, isLoading: loading, error: loadError, mutate: mutateSessions } = useSessions({ lite: true, initial: initialSessions });
+  const { health, error: healthError } = useHealth();
+  // `.602`：Hub 不可达时 /api/hub/health 会失败，而节点列表的 SWR key 依赖 network_id
+  //（网络列表也读不到 ⇒ key=null ⇒ 不发请求、不报错）⇒ 页面走「新装引导」，
+  // 告诉用户 "创建你的第一个 Agent"，把"读不到"说成了"你没有节点"。
+  // 用 health 的错误作为"Hub 读不到"的信号，让错误态与 ? 计数同时成立。
+  const hubUnreadable = !loading && !!healthError && sessions.length === 0;
+  const readFailure: Error | null = loadError ?? (hubUnreadable ? new Error('Hub 不可达（读不到节点列表）') : null);
+  const { lifecycleByAlias, controllableByAlias, nodeIdByAlias, attrsByAlias, nodesLoaded } = useNodeLifecycle();
   const { hasUnread, unreadCount, lastActivityAt } = useChatUnread();
   const { mutate } = useSWRConfig();
   // RFC-027 PR2 — after a stop/delete/restart dispatch lands, refresh
@@ -278,11 +289,19 @@ export function NodesView({ initialAlias = null }: { initialAlias?: string | nul
   // pattern MUST stay reachable — 通信龙 07-31 explicit constraint).
   // Persisted in localStorage so a returning user gets the same layout
   // they left.
-  const [showRail, setShowRail] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true;
-    const v = window.localStorage.getItem('anet-nodes-rail');
-    return v === null ? true : v !== '0';
-  });
+  // `.591`：#418（hydration 文本不一致）。这条偏好同时决定
+  //   · 列表栏是否挂载（结构）
+  //   · 折叠按钮的 title「隐藏/显示节点列表」与图标 ☷/☰（文本）
+  // 原实现在 useState 初始化里读 localStorage ⇒ SSR 恒为 true、客户端可能为 false
+  // ⇒ 文本不一致 ⇒ React #418（实测 anet-nodes-rail=0 时 /nodes 报 1 次）。
+  // 修法：首帧与 SSR 一致（true），挂载后再按存储同步。
+  const [showRail, setShowRail] = useState<boolean>(true);
+  useEffect(() => {
+    try {
+      const v = window.localStorage.getItem('anet-nodes-rail');
+      if (v === '0') setShowRail(false);
+    } catch { /* ignore */ }
+  }, []);
   const toggleRail = () => {
     setShowRail(v => {
       const next = !v;
@@ -491,12 +510,12 @@ export function NodesView({ initialAlias = null }: { initialAlias?: string | nul
           the title cluster hug left, button hugs right. */}
       <div className="flex items-center gap-4 mb-4 sm:mb-6">
         <div className="flex items-center gap-3 min-w-0 flex-1">
-          <h1 className="text-2xl font-bold text-white lg:ml-0 ml-10">Nodes</h1>
+          <h1 className="text-2xl font-bold text-white lg:ml-0 ml-10">节点</h1>
           <span className="text-xs bg-[var(--success)]/5 text-[var(--success)] px-2 py-0.5 rounded-full border border-[var(--success)]/25 shrink-0">
-            {onlineCount} online
+            {readFailure ? '?' : onlineCount} {t('在线', 'online')}
           </span>
           <span className="text-xs bg-[var(--bg-elevated)] text-[var(--fg-muted)] px-2 py-0.5 rounded-full border border-[var(--border)] shrink-0">
-            {sessions.length} total
+            {readFailure ? '?' : sessions.length} {t('总数', 'total')}
           </span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -557,12 +576,12 @@ export function NodesView({ initialAlias = null }: { initialAlias?: string | nul
           className="bg-[var(--bg-secondary)] border border-[var(--border)] rounded-lg px-3 py-2 text-base sm:text-sm text-white focus:border-blue-500/50 focus:outline-none"
         >
           <option value="">All</option>
-          <option value="online">Online</option>
-          <option value="offline">Offline</option>
-          <option value="working">Working</option>
-          <option value="idle">Idle</option>
-          <option value="blocked">Blocked</option>
-          <option value="error">Error</option>
+          <option value="online">在线</option>
+          <option value="offline">离线</option>
+          <option value="working">工作中</option>
+          <option value="idle">空闲</option>
+          <option value="blocked">阻塞</option>
+          <option value="error">异常</option>
         </select>
         {/* #492 team select — only shown once at least one node has a
             team attribute. "__NO_TEAM__" surfaces nodes without team,
@@ -592,13 +611,13 @@ export function NodesView({ initialAlias = null }: { initialAlias?: string | nul
               key={mode}
               type="button"
               onClick={() => setViewMode(mode)}
-              className={`rounded-md px-3 py-1.5 transition-colors ${
+              className={`rounded-lg px-3 py-1.5 transition-colors ${
                 viewMode === mode
                   ? 'bg-cyan-500/10 text-cyan-300'
                   : 'text-gray-500 hover:text-gray-200'
               }`}
             >
-              {mode === 'list' ? 'List' : 'Grid'}
+              {mode === 'list' ? '列表' : '网格'}
             </button>
           ))}
         </div>
@@ -662,7 +681,7 @@ export function NodesView({ initialAlias = null }: { initialAlias?: string | nul
           <button
             type="button"
             onClick={() => mutateSessions()}
-            className="shrink-0 rounded-md px-2 py-1 text-[var(--hl)] hover:bg-[var(--hover-tint)]"
+            className="shrink-0 rounded-lg px-2 py-1 text-[var(--hl)] hover:bg-[var(--hover-tint)]"
           >
             {t('重试', 'Retry')}
           </button>
@@ -671,16 +690,16 @@ export function NodesView({ initialAlias = null }: { initialAlias?: string | nul
 
       {/* 读失败不是「没有节点」：旧实现在 error 时继续走 EmptyState，
           新用户会看到「npx … init」引导，以为队伍还没建起来。 */}
-      {!loading && loadError && sessions.length === 0 ? (
+      {!loading && readFailure && sessions.length === 0 ? (
         <div role="alert" className="rounded-2xl bg-[var(--bg-secondary)] p-6 text-center text-sm">
           <p className="font-medium text-[var(--danger)]">{t('读不到节点列表', 'Could not load nodes')}</p>
           <p className="mt-1 text-xs text-[var(--fg-muted)]">
-            {loadError instanceof Error ? loadError.message : String(loadError)}
+            {readFailure instanceof Error ? readFailure.message : String(readFailure)}
           </p>
           <button
             type="button"
             onClick={() => mutateSessions()}
-            className="mt-3 rounded-md bg-[var(--bg-elevated)] px-3 py-1.5 text-xs text-[var(--fg)] hover:bg-[var(--hover-tint)]"
+            className="mt-3 rounded-lg bg-[var(--bg-elevated)] px-3 py-1.5 text-xs text-[var(--fg)] hover:bg-[var(--hover-tint)]"
           >
             {t('重试', 'Retry')}
           </button>
@@ -725,7 +744,7 @@ export function NodesView({ initialAlias = null }: { initialAlias?: string | nul
         ) : (
           <EmptyState
             variant="nodes"
-            title="No nodes match your filters"
+            title="没有符合筛选的节点"
             sub="Try clearing search or status filters, or wait for an agent to register."
           />
         )
@@ -779,9 +798,25 @@ export function NodesView({ initialAlias = null }: { initialAlias?: string | nul
                     </div>
                     <div className="mt-0.5 truncate text-xs text-gray-500">
                       {(s.agent || '—')}<span className="text-gray-700 mx-1.5">·</span><span title={s.server || ''}>{shortServer(s.server)}</span>
+                      {/* 模型行（2026-11-09）：Hub 的 session-status 本来就带 model，
+                          Dashboard 的 /api/hub/status 也一直 select 它，但详情头没显示，
+                          于是「这个节点跑的是什么模型」只能在设置面板里看到。
+                          没有 model 的会话整段不渲染，不出现多余的 `·`。 */}
+                      {shortModel(s.model) && (
+                        <>
+                          <span className="text-gray-700 mx-1.5">·</span>
+                          <span title={`模型 / Model: ${s.model}`}>{shortModel(s.model)}</span>
+                        </>
+                      )}
+                      {s.version && (
+                        <>
+                          <span className="text-gray-700 mx-1.5">·</span>
+                          <span title={`运行时版本 / Version: ${s.version}`}>{s.version}</span>
+                        </>
+                      )}
                     </div>
                   </div>
-                  <span className="hidden shrink-0 rounded-lg border border-cyan-500/15 bg-cyan-500/5 px-2 py-1 text-[11px] text-cyan-300/70 sm:inline">Tap to chat</span>
+                  <span className="hidden shrink-0 rounded-lg border border-cyan-500/15 bg-cyan-500/5 px-2 py-1 text-[11px] text-cyan-300/70 sm:inline">点击对话</span>
                   {/* RFC-027 PR2 — per-node ⋮ lifecycle menu. The button stopsPropagation
                       internally so it doesn't open chat. lifecycleByAlias absent → 'active'
                       default, menu renders normal stop/delete options. */}
@@ -789,6 +824,8 @@ export function NodesView({ initialAlias = null }: { initialAlias?: string | nul
                     nodeId={nodeIdByAlias[s.alias] || s.node_id || s.alias}
                     alias={s.alias}
                     lifecycleState={lifecycleByAlias[s.alias]}
+                    canControl={controllableByAlias[s.alias]}
+                    controlLoading={!nodesLoaded && controllableByAlias[s.alias] === undefined}
                     networkId={s.network_id || null}
                     onCompleted={refreshNodes}
                     attrsSnapshot={attrsByAlias[s.alias]}
@@ -797,8 +834,8 @@ export function NodesView({ initialAlias = null }: { initialAlias?: string | nul
 
                 <div className="mt-3 rounded-lg bg-[var(--bg)] px-3 py-2 text-xs">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-[11px] uppercase tracking-wide text-gray-600">Current task</span>
-                    <span className="text-[11px] text-gray-600">{timeAgo(s.last_seen_at || s.updated_at)}</span>
+                    <span className="text-[11px] uppercase tracking-wide text-gray-600">当前任务</span>
+                    <span className="text-[11px] text-gray-600" suppressHydrationWarning>{timeAgo(s.last_seen_at || s.updated_at)}</span>
                   </div>
                   <div className={`mt-1 line-clamp-2 ${s.task ? 'text-gray-300' : 'text-gray-600 italic'}`}>
                     {s.task || 'No current task'}
@@ -821,11 +858,11 @@ export function NodesView({ initialAlias = null }: { initialAlias?: string | nul
               cell. Round mobile-command: node row itself opens chat, so
               the old Chat / Send Task action column is gone. */}
           <div className="hidden sm:grid sm:grid-cols-10 gap-2 px-4 py-2 text-xs text-gray-600 uppercase">
-            <div className="col-span-1">Status</div>
-            <div className="col-span-2">Alias</div>
+            <div className="col-span-1">状态</div>
+            <div className="col-span-2">别名</div>
             <div className="col-span-2">Agent · Server</div>
-            <div className="col-span-4">Current Task</div>
-            <div className="col-span-1">Updated</div>
+            <div className="col-span-4">当前任务</div>
+            <div className="col-span-1">更新时间</div>
           </div>
           {filtered.map(s => {
             const statusKey = s.online ? s.status : 'offline';
@@ -866,18 +903,20 @@ export function NodesView({ initialAlias = null }: { initialAlias?: string | nul
                       {unread && isMuted(s.alias) && <span className="shrink-0 rounded-full bg-red-500/15 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-red-300">New</span>}
                     </div>
                   </div>
-                  <div className="col-span-2 truncate text-xs text-gray-400" title={s.server || ''}>
+                  <div className="col-span-2 truncate text-xs text-gray-400" title={[s.agent, s.model, s.server].filter(Boolean).join(' · ')}>
                     <span className="truncate">{s.agent || '--'}<span className="text-gray-700 mx-1.5">·</span>{shortServer(s.server)}</span>
                   </div>
                   <div className="col-span-4 truncate text-xs text-gray-500" title={s.task || ''}>{s.task || '--'}</div>
                   <div className="col-span-1 flex items-center justify-between gap-2 text-xs text-gray-500">
-                    <span className="truncate">{timeAgo(s.last_seen_at || s.updated_at)}</span>
+                    <span className="truncate" suppressHydrationWarning>{timeAgo(s.last_seen_at || s.updated_at)}</span>
                     {/* RFC-027 PR2 ⋮ lifecycle menu — desktop list. Defaults
                         to 'active' when lifecycleByAlias absent. */}
                     <NodeLifecycleMenu
                       nodeId={nodeIdByAlias[s.alias] || s.node_id || s.alias}
                       alias={s.alias}
                       lifecycleState={lifecycleByAlias[s.alias]}
+                    canControl={controllableByAlias[s.alias]}
+                    controlLoading={!nodesLoaded && controllableByAlias[s.alias] === undefined}
                       networkId={s.network_id || null}
                       onCompleted={refreshNodes}
                       attrsSnapshot={attrsByAlias[s.alias]}
@@ -911,7 +950,7 @@ export function NodesView({ initialAlias = null }: { initialAlias?: string | nul
                         <div className="truncate text-sm font-medium text-white">{s.alias}</div>
                         {unread && isMuted(s.alias) && <span className="shrink-0 rounded-full bg-red-500/15 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-red-300">New</span>}
                       </div>
-                      <div className="truncate text-[11px] text-gray-500">{s.agent || '—'} · {timeAgo(s.last_seen_at || s.updated_at)}</div>
+                      <div className="truncate text-[11px] text-gray-500">{s.agent || '—'} · <span suppressHydrationWarning>{timeAgo(s.last_seen_at || s.updated_at)}</span></div>
                     </div>
                     <StatusLabel statusKey={statusKey} />
                     {/* RFC-027 PR2 ⋮ lifecycle menu — mobile list. */}
@@ -919,6 +958,8 @@ export function NodesView({ initialAlias = null }: { initialAlias?: string | nul
                       nodeId={nodeIdByAlias[s.alias] || s.node_id || s.alias}
                       alias={s.alias}
                       lifecycleState={lifecycleByAlias[s.alias]}
+                    canControl={controllableByAlias[s.alias]}
+                    controlLoading={!nodesLoaded && controllableByAlias[s.alias] === undefined}
                       networkId={s.network_id || null}
                       onCompleted={refreshNodes}
                       attrsSnapshot={attrsByAlias[s.alias]}

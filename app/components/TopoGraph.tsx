@@ -250,10 +250,10 @@ function FreshnessChip({ sessions }: { sessions: unknown }) {
   // 99 → 100. R187 transition-colors duration-300 + R275 stale-only
   // render gate + R315 font-medium R313 family alignment all
   // preserved.
-  const baseClass = "hidden sm:inline px-2.5 py-1 rounded-md font-mono font-medium tabular-nums border transition-colors duration-300";
+  const baseClass = "hidden sm:inline px-2.5 py-1 rounded-lg font-mono font-medium tabular-nums border transition-colors duration-300";
   const colorClass = stale
     ? "bg-amber-500/10 text-amber-300 border-amber-500/20"
-    : "bg-gray-500/10 text-gray-400 border-gray-500/20";
+    : "bg-[var(--fg-muted)]/10 text-[var(--fg-muted)] border-[var(--border)]";
   /* Round 275 / Loop: simplification per Vincent 5214/5215-5217 visual
      audit (clutter cleanup for Twitter screenshot). Pre-R275 the chip
      ALWAYS rendered — "live · 5s" gray-on-gray at rest, "lag · 15s"
@@ -2464,7 +2464,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               telegraphs "this is a label, not a sentence" without
               changing color or size, deepening the editorial
               hierarchy R267 set up between kicker and h2. */}
-          {/* Round 296 / Loop: kicker text-gray-600 → text-gray-500
+          {/* Round 296 / Loop: kicker text-gray-600 → text-[var(--fg-dim)]
               for slightly better legibility on the dark cyber backdrop.
               gray-600 (#4b5563) read as a near-invisible label on
               cyber (the canvas + side rail are deeply dark); gray-500
@@ -2498,13 +2498,13 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               Picks up the small-label SPREAD direction (R554 banked
               "small labels SPREAD on hover / large headlines TIGHTEN"
               — kicker is xs uppercase, definitely a small label) plus
-              a color brighten (text-gray-500 #6b7280 → text-gray-400
+              a color brighten (text-[var(--fg-dim)] #6b7280 → text-[var(--fg-muted)]
               #9ca3af).
               Spread: tracking-widest (0.1em rest) → 0.13em hover —
               +30% kerning bump. At text-xs (12px) the per-gap shift
               is 1.2px → 1.56px (+0.36px/gap), legible without
               overshooting the rest's tracking-widest editorial base.
-              Color: text-gray-500 → text-gray-400 — one tier lighter,
+              Color: text-[var(--fg-dim)] → text-[var(--fg-muted)] — one tier lighter,
               same idiom as R296 (kicker rest tone-up from gray-600 to
               gray-500), now extended at the hover-state tier.
               transition-[letter-spacing,color] duration-200 ease-out
@@ -2531,7 +2531,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               breathing pulse cycle (`anet-current-step-pulse-kf` family
               cousins exist) but the kicker eyebrow itself was static.
               R699 adds a 6s respiration — visible but never agitating.
-              When hovered, the group-hover:text-gray-400 (R685 halo +
+              When hovered, the group-hover:text-[var(--fg-muted)] (R685 halo +
               R555 tracking-expand) takes over, so the breath only
               registers at rest. prefers-reduced-motion neutralizes the
               keyframe (animation: none) inside the CSS class.
@@ -2545,7 +2545,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
 
               data-topo-section-kicker-breath="6s" attr surfaces the
               cadence for tests. */}
-          <div className="anet-topo-kicker-breath text-xs uppercase text-gray-500 group-hover:text-gray-400 tracking-widest group-hover:tracking-[0.13em] transition-[letter-spacing,color] duration-200 ease-out leading-tight font-medium" data-topo-section-kicker data-topo-section-kicker-hover-tracking="0.13em" data-topo-section-kicker-hover-color="text-gray-400" data-topo-section-kicker-halo-layers="2" data-topo-section-kicker-breath="6s">Network Topology</div>
+          <div className="anet-topo-kicker-breath text-xs uppercase text-[var(--fg-dim)] group-hover:text-[var(--fg-muted)] tracking-widest group-hover:tracking-[0.13em] transition-[letter-spacing,color] duration-200 ease-out leading-tight font-medium" data-topo-section-kicker data-topo-section-kicker-hover-tracking="0.13em" data-topo-section-kicker-hover-color="text-[var(--fg-muted)]" data-topo-section-kicker-halo-layers="2" data-topo-section-kicker-breath="6s">网络拓扑</div>
           {/* Round 286 / Loop: title 'Command mesh' adopts tracking-tight
               (-0.025em) to complement R285 kicker tracking-widest. Wide
               eyebrow + tight headline is the conventional editorial
@@ -2646,7 +2646,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               sibling to R699 .anet-topo-kicker-breath guard).
               data-topo-section-title-breath="10s" attr surfaces the
               cadence for tests. */}
-          <h2 className="anet-topo-section-title-breath text-lg text-white font-semibold group-hover:font-bold leading-tight tracking-tight group-hover:tracking-tighter transition-[letter-spacing,font-weight] duration-200 ease-out" data-topo-section-title data-topo-section-title-hover-tracking="tracking-tighter" data-topo-section-title-hover-fw="700" data-topo-section-title-halo-layers="2" data-topo-section-title-breath="10s">Command mesh</h2>
+          <h2 className="anet-topo-section-title-breath text-lg text-white font-semibold group-hover:font-bold leading-tight tracking-tight group-hover:tracking-tighter transition-[letter-spacing,font-weight] duration-200 ease-out" data-topo-section-title data-topo-section-title-hover-tracking="tracking-tighter" data-topo-section-title-hover-fw="700" data-topo-section-title-halo-layers="2" data-topo-section-title-breath="10s">消息网络</h2>
           </div>
         </div>
         {/* Round 328 / Loop: chip-row strip wrapper gap 2 → 2.5
@@ -2706,7 +2706,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
           {/* Round 268 / Loop: Layout toggle border unified with the
               chrome strip's theme-aware borderColor. Pre-R268 the
               wrapper + Grid button's internal divider used hardcoded
-              `border-gray-500/25` (pale gray, fixed in both themes)
+              `border-[var(--border)]` (pale gray, fixed in both themes)
               while the bottom-right chrome strip (nodeSize, zoom)
               used pal.containerBorder (cyber #26262b dark indigo ↔
               light #e3e6eb pale gray). Visible mismatch in cyber
@@ -2800,7 +2800,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
             className="anet-topo-chrome-layout-trailer-breath mr-0.5 inline-flex rounded-lg border overflow-hidden"
             style={{ borderColor: pal.containerBorder, transition: 'border-color 200ms ease-out' }}
             role="group"
-            aria-label="Topology layout"
+            aria-label="拓扑布局"
             data-topo-chrome-layout-trailer
             data-topo-chrome-layout-radius="rounded-lg"
             data-topo-chrome-layout-trailer-breath="17s"
@@ -2813,7 +2813,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               onMouseEnter={() => setHoveredLayout('ring')}
               onMouseLeave={() => setHoveredLayout((prev) => prev === 'ring' ? null : prev)}
               aria-pressed={layout === 'ring'}
-              title="Ring layout (l to cycle)"
+              title="环形布局（按 l 切换）"
               data-topo-chrome-layout="ring"
               data-topo-chrome-layout-active={layout === 'ring' ? 'true' : 'false'}
               data-topo-chrome-layout-ring-popping={chromePopping === 'layout-ring' ? 'true' : 'false'}
@@ -2908,7 +2908,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                    Fscrn  (line ~13030)      isFullscreen
                  Pre-R552 the active variant's hover state only deepened bg
                  (cyan-500/15 → /20); text stayed planted at cyan-300. The
-                 inactive variant already lifts text on hover (text-gray-400
+                 inactive variant already lifts text on hover (text-[var(--fg-muted)]
                  → text-cyan-300). R552 brings parity: active variant lifts
                  text one tier brighter (cyan-300 → cyan-200) on hover,
                  mirroring the inactive variant's "text brightens on hover"
@@ -2924,7 +2924,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                  hover-color brighten family extension at the chrome strip
                  active-variant scope; sibling to the inactive variant's
                  R163/R178/R179/R270 hover:text-cyan-300 idiom. */
-              className={`px-2.5 py-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60 focus-visible:ring-inset hover:tracking-wide hover:brightness-[1.15] active:scale-95 transform-gpu ${layout === 'ring' ? 'bg-cyan-500/15 text-cyan-300 font-medium hover:bg-cyan-500/20 hover:text-cyan-200 active:bg-cyan-500/25' : 'text-gray-400 hover:text-cyan-300 hover:bg-cyan-500/5 active:bg-cyan-500/15 hover:font-medium'} ${chromePopping === 'layout-ring' ? ' anet-chrome-pop' : ''}`}
+              className={`px-2.5 py-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60 focus-visible:ring-inset hover:tracking-wide hover:brightness-[1.15] active:scale-95 transform-gpu ${layout === 'ring' ? 'bg-cyan-500/15 text-cyan-300 font-medium hover:bg-cyan-500/20 hover:text-[var(--accent)] active:bg-cyan-500/25' : 'text-[var(--fg-muted)] hover:text-cyan-300 hover:bg-cyan-500/5 active:bg-cyan-500/15 hover:font-medium'} ${chromePopping === 'layout-ring' ? ' anet-chrome-pop' : ''}`}
               data-topo-chrome-layout-hover-preview-fw={layout === 'ring' ? null : '500'}
               data-topo-chrome-layout-ring-brightness-hover="1.15"
               /* R597 — Ring/Grid segmented buttons gain hover:
@@ -2945,14 +2945,14 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                 filter: hoveredLayout === 'ring' ? `drop-shadow(0 0 2px ${pal.legendAccent}80) drop-shadow(0 0 4px ${pal.legendAccent}40) brightness(1.15)` : undefined,
               }}
             >
-              Ring
+              环形
             </button>
             <button
               onClick={() => { popChrome('layout-grid'); selectLayout('grid'); }}
               onMouseEnter={() => setHoveredLayout('grid')}
               onMouseLeave={() => setHoveredLayout((prev) => prev === 'grid' ? null : prev)}
               aria-pressed={layout === 'grid'}
-              title="Grid layout (l to cycle)"
+              title="网格布局（按 l 切换）"
               data-topo-chrome-layout="grid"
               data-topo-chrome-layout-active={layout === 'grid' ? 'true' : 'false'}
               data-topo-chrome-layout-grid-popping={chromePopping === 'layout-grid' ? 'true' : 'false'}
@@ -2974,7 +2974,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                  inactive variant gains `hover:font-medium` typography
                  preview + font-weight 150ms in inline transition list.
                  Same idiom, same family (R522 chrome layout). */
-              className={`px-2.5 py-1 border-l focus:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60 focus-visible:ring-inset hover:tracking-wide hover:brightness-[1.15] active:scale-95 transform-gpu ${layout === 'grid' ? 'bg-cyan-500/15 text-cyan-300 font-medium hover:bg-cyan-500/20 hover:text-cyan-200 active:bg-cyan-500/25' : 'text-gray-400 hover:text-cyan-300 hover:bg-cyan-500/5 active:bg-cyan-500/15 hover:font-medium'} ${chromePopping === 'layout-grid' ? ' anet-chrome-pop' : ''}`}
+              className={`px-2.5 py-1 border-l focus:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60 focus-visible:ring-inset hover:tracking-wide hover:brightness-[1.15] active:scale-95 transform-gpu ${layout === 'grid' ? 'bg-cyan-500/15 text-cyan-300 font-medium hover:bg-cyan-500/20 hover:text-[var(--accent)] active:bg-cyan-500/25' : 'text-[var(--fg-muted)] hover:text-cyan-300 hover:bg-cyan-500/5 active:bg-cyan-500/15 hover:font-medium'} ${chromePopping === 'layout-grid' ? ' anet-chrome-pop' : ''}`}
               data-topo-chrome-layout-hover-preview-fw={layout === 'grid' ? null : '500'}
               data-topo-chrome-layout-grid-brightness-hover="1.15"
               /* Round 268 / Loop: Grid button's left border (the
@@ -2998,7 +2998,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                 filter: hoveredLayout === 'grid' ? `drop-shadow(0 0 2px ${pal.legendAccent}80) drop-shadow(0 0 4px ${pal.legendAccent}40) brightness(1.15)` : undefined,
               }}
             >
-              Grid
+              网格
             </button>
             {/* #170 tree-view MVP — third segment in the layout control.
                Org-chart view: 总指挥/副指挥 root → teams → members.
@@ -3011,18 +3011,18 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               onMouseEnter={() => setHoveredLayout('tree')}
               onMouseLeave={() => setHoveredLayout((prev) => prev === 'tree' ? null : prev)}
               aria-pressed={layout === 'tree'}
-              title="Tree layout — org chart (l to cycle)"
+              title="树形布局 —— 组织架构（按 l 切换）"
               data-topo-chrome-layout="tree"
               data-topo-chrome-layout-active={layout === 'tree' ? 'true' : 'false'}
               data-topo-chrome-layout-tree-popping={chromePopping === 'layout-tree' ? 'true' : 'false'}
-              className={`px-2.5 py-1 border-l focus:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60 focus-visible:ring-inset hover:tracking-wide hover:brightness-[1.15] active:scale-95 transform-gpu ${layout === 'tree' ? 'bg-cyan-500/15 text-cyan-300 font-medium hover:bg-cyan-500/20 hover:text-cyan-200 active:bg-cyan-500/25' : 'text-gray-400 hover:text-cyan-300 hover:bg-cyan-500/5 active:bg-cyan-500/15 hover:font-medium'} ${chromePopping === 'layout-tree' ? ' anet-chrome-pop' : ''}`}
+              className={`px-2.5 py-1 border-l focus:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60 focus-visible:ring-inset hover:tracking-wide hover:brightness-[1.15] active:scale-95 transform-gpu ${layout === 'tree' ? 'bg-cyan-500/15 text-cyan-300 font-medium hover:bg-cyan-500/20 hover:text-[var(--accent)] active:bg-cyan-500/25' : 'text-[var(--fg-muted)] hover:text-cyan-300 hover:bg-cyan-500/5 active:bg-cyan-500/15 hover:font-medium'} ${chromePopping === 'layout-tree' ? ' anet-chrome-pop' : ''}`}
               style={{
                 borderColor: pal.containerBorder,
                 transition: 'background-color 150ms ease, color 150ms ease, border-color 200ms ease-out, letter-spacing 200ms ease-out, transform 150ms ease-out, font-weight 150ms ease, filter 150ms ease',
                 filter: hoveredLayout === 'tree' ? `drop-shadow(0 0 2px ${pal.legendAccent}80) drop-shadow(0 0 4px ${pal.legendAccent}40) brightness(1.15)` : undefined,
               }}
             >
-              Tree
+              树形
             </button>
           </div>
           {/* R79: working + online count chips become hover affordances —
@@ -3185,10 +3185,12 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                      border-green-500/30 state at rest. Same visual as
                      hover; member-alias-matching pins the lift without
                      requiring cursor on the chip. */
-                  className={`group tabular-nums font-medium px-2.5 py-1 rounded-md border anet-topo-chip-focus transition-colors transition-transform duration-200 ease-out transform-gpu ${
+                  className={`group tabular-nums font-medium px-2.5 py-1 rounded-lg border anet-topo-chip-focus transition-colors transition-transform duration-200 ease-out transform-gpu ${
                     workingCount > 0
                       ? `${isWorkingChipLit ? 'bg-green-500/15 border-green-500/30' : 'bg-green-500/10 border-green-500/20'} text-green-300 hover:bg-green-500/15 hover:border-green-500/30 hover:-translate-y-px active:scale-95`
-                      : 'bg-green-500/10 text-green-300 border-green-500/20'
+                      // `.530`：空态改「无底色 + 虚线边框」，不再靠降低文字不透明度退让
+                      // （`.529` 线上实测：0 working 芯片 alpha 0.48 ⇒ 亮色 2.02:1）
+                      : 'bg-transparent text-green-300 border-green-500/20 border-dashed'
                   }`}
                   data-chip-hover-lift={workingCount > 0 ? 'true' : 'false'}
                   data-chip-group-hover-brighten="true"
@@ -3247,7 +3249,8 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                   data-working-chip-halo-layers={(hoveredStatus === 'working' || pinnedStatus === 'working') && workingCount > 0 ? '2' : '0'}
                   style={{
                     cursor: workingCount > 0 ? 'pointer' : undefined,
-                    opacity: workingCount === 0 ? 0.5 : 1,
+                    // `.530`：不再整块降 opacity（会把 "0 working" 压到 2.02:1）
+                    opacity: 1,
                     boxShadow: pinnedStatus === 'working' ? 'inset 0 0 0 1px #4ade80, inset 0 0 0 2px rgba(255,255,255,0.45)' : undefined,
                     filter: (hoveredStatus === 'working' || pinnedStatus === 'working') && workingCount > 0
                       ? 'drop-shadow(0 0 2px #4ade8080) drop-shadow(0 0 4px #4ade8040)'
@@ -3313,7 +3316,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                       Hover-letter-spacing family extension (12 anchors
                       now): R344/R345/R347/R420/R427/R431/R432/R433/
                       R434/R517/R518 + R539 (this round). */}
-                  <span className="font-semibold transition-[font-weight,letter-spacing] duration-200 group-hover:font-bold group-hover:tracking-wide" data-working-chip-digit>{workingCount}</span><span className="opacity-70 transition-[opacity,letter-spacing] duration-200 group-hover:opacity-100 group-hover:tracking-wide" data-working-chip-unit> working</span>
+                  <span className="font-semibold transition-[font-weight,letter-spacing] duration-200 group-hover:font-bold group-hover:tracking-wide" data-working-chip-digit>{workingCount}</span><span className="opacity-95 transition-[opacity,letter-spacing] duration-200 group-hover:opacity-100 group-hover:tracking-wide" data-working-chip-unit> 工作中</span>
                 </span>
                 <span
                   // Round 201 / Loop: online chip — mirror of the working
@@ -3336,10 +3339,11 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                      working chip — online chip routes hover to 'idle'
                      tier (see onMouseEnter below), so its member-alias
                      gate is `hoveredAliasTierKey === 'idle'`. */
-                  className={`group tabular-nums font-medium px-2.5 py-1 rounded-md border anet-topo-chip-focus transition-colors transition-transform duration-200 ease-out transform-gpu ${
+                  className={`group tabular-nums font-medium px-2.5 py-1 rounded-lg border anet-topo-chip-focus transition-colors transition-transform duration-200 ease-out transform-gpu ${
                     onlineNodes.length > 0
-                      ? `${isOnlineChipLit ? 'bg-cyan-500/15 border-cyan-500/30' : 'bg-cyan-500/10 border-cyan-500/20'} text-cyan-300 hover:bg-cyan-500/15 hover:border-cyan-500/30 hover:-translate-y-px active:scale-95`
-                      : 'bg-cyan-500/10 text-cyan-300 border-cyan-500/20'
+                      ? `${isOnlineChipLit ? 'bg-cyan-500/15 border-cyan-500/30' : 'bg-cyan-500/10 border-cyan-500/20'} text-cyan-300 hover:bg-cyan-500/15 hover:border-[var(--accent)]/30 hover:-translate-y-px active:scale-95`
+                      // `.530`：同 working 芯片 —— 空态用无底色 + 虚线表达退让
+                      : 'bg-transparent text-cyan-300 border-cyan-500/20 border-dashed'
                   }`}
                   data-chip-hover-lift={onlineNodes.length > 0 ? 'true' : 'false'}
                   data-chip-group-hover-brighten="true"
@@ -3372,7 +3376,8 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                   data-online-chip-halo-layers={((hoveredStatus === 'working' || hoveredStatus === 'idle') || pinnedStatus === 'idle') && onlineNodes.length > 0 ? '2' : '0'}
                   style={{
                     cursor: onlineNodes.length > 0 ? 'pointer' : undefined,
-                    opacity: onlineNodes.length === 0 ? 0.5 : 1,
+                    // `.530`：同 working 芯片
+                    opacity: 1,
                     boxShadow: pinnedStatus === 'idle' ? 'inset 0 0 0 1px #67e8f9, inset 0 0 0 2px rgba(255,255,255,0.45)' : undefined,
                     filter: ((hoveredStatus === 'working' || hoveredStatus === 'idle') || pinnedStatus === 'idle') && onlineNodes.length > 0
                       ? 'drop-shadow(0 0 2px #67e8f980) drop-shadow(0 0 4px #67e8f940)'
@@ -3407,7 +3412,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                   {/* R362 sibling — online-chip digit gains font-semibold. */}
                   {/* R539 sibling — online chip digit. Same idiom as
                       working chip above (group-hover:tracking-wide). */}
-                  <span className="font-semibold transition-[font-weight,letter-spacing] duration-200 group-hover:font-bold group-hover:tracking-wide" data-online-chip-digit>{onlineNodes.length}</span><span className="opacity-70 transition-[opacity,letter-spacing] duration-200 group-hover:opacity-100 group-hover:tracking-wide" data-online-chip-unit> online</span>
+                  <span className="font-semibold transition-[font-weight,letter-spacing] duration-200 group-hover:font-bold group-hover:tracking-wide" data-online-chip-digit>{onlineNodes.length}</span><span className="opacity-95 transition-[opacity,letter-spacing] duration-200 group-hover:opacity-100 group-hover:tracking-wide" data-online-chip-unit> online</span>
                 </span>
               </>
             );
@@ -3608,8 +3613,8 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
             // counts (kept visible) anyway.
             return (
               <span
-                className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-gray-500/10 text-gray-400 border border-gray-500/20 font-mono"
-                title={`${w} working · ${i} idle · ${o} offline`}
+                className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--fg-muted)]/10 text-[var(--fg-muted)] border border-[var(--border)] font-mono"
+                title={`${w} 工作中 · ${i} 空闲 · ${o} 离线`}
                 data-fleet-pressure
               >
                 {/* Round 373 / Loop: pressure-bar kicker label gains
@@ -3716,7 +3721,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               // transform, so just appending active:scale-95 to the
               // className wires the press tactile in one token. Compound
               // with R400-era hover:-translate-y-px gives lift-and-compress.
-              className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono font-medium text-xs border anet-fade-in anet-topo-chip-focus transition-transform duration-200 ease-out hover:-translate-y-px active:scale-95 transform-gpu" data-topo-filter-pill-hover-lift="true"
+              className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono font-medium text-xs border anet-fade-in anet-topo-chip-focus transition-transform duration-200 ease-out hover:-translate-y-px active:scale-95 transform-gpu" data-topo-filter-pill-hover-lift="true"
               title={matchCount > 0 ? `${matchPreview}${matchSuffix} — click to clear` : 'Click to clear filter'}
               onClick={() => setPinnedStatus(null)}
               /* Round 543 / Loop — status filter pill gains always-on
@@ -3785,7 +3790,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                   to R333/R335-R341/R362/R369/R389/R410. data-filter-
                   value attr surfaces the value span for tests.
                   4-pill replace family — status / group / vendor / edge. */}
-              <span><span className="hidden sm:inline opacity-70 transition-[opacity,letter-spacing] duration-200 group-hover:opacity-100 group-hover:tracking-wide" data-filter-prefix>filter: </span><span className="font-semibold" data-filter-value>{pinnedStatus}</span><span className="opacity-70 tabular-nums transition-opacity duration-200 group-hover:opacity-100" data-filter-pill-count> · {matchCount}</span></span>
+              <span><span className="hidden sm:inline opacity-95 transition-[opacity,letter-spacing] duration-200 group-hover:opacity-100 group-hover:tracking-wide" data-filter-prefix>filter: </span><span className="font-semibold" data-filter-value>{pinnedStatus}</span><span className="opacity-95 tabular-nums transition-opacity duration-200 group-hover:opacity-100" data-filter-pill-count> · {matchCount}</span></span>
               <button
                 type="button"
                 aria-label={`Clear ${pinnedStatus} filter`}
@@ -3847,7 +3852,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               // transform, so just appending active:scale-95 to the
               // className wires the press tactile in one token. Compound
               // with R400-era hover:-translate-y-px gives lift-and-compress.
-              className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono font-medium text-xs border anet-fade-in anet-topo-chip-focus transition-transform duration-200 ease-out hover:-translate-y-px active:scale-95 transform-gpu" data-topo-filter-pill-hover-lift="true"
+              className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono font-medium text-xs border anet-fade-in anet-topo-chip-focus transition-transform duration-200 ease-out hover:-translate-y-px active:scale-95 transform-gpu" data-topo-filter-pill-hover-lift="true"
               title={matchCount > 0 ? `${matchPreview}${matchSuffix} — click to clear` : 'Click to clear filter'}
               onClick={() => setPinnedGroup(null)}
               /* Round 544 / Loop — extends R543 pin-active filter-pill
@@ -3885,7 +3890,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               }}
             >
               {/* R412: see status pill above — filter value fw=600 data tier. */}
-              <span><span className="hidden sm:inline opacity-70 transition-[opacity,letter-spacing] duration-200 group-hover:opacity-100 group-hover:tracking-wide" data-filter-prefix>filter: </span><span className="font-semibold" data-filter-value>{pinnedGroup}</span><span className="opacity-70 tabular-nums transition-opacity duration-200 group-hover:opacity-100" data-filter-pill-count> · {matchCount}</span></span>
+              <span><span className="hidden sm:inline opacity-95 transition-[opacity,letter-spacing] duration-200 group-hover:opacity-100 group-hover:tracking-wide" data-filter-prefix>filter: </span><span className="font-semibold" data-filter-value>{pinnedGroup}</span><span className="opacity-95 tabular-nums transition-opacity duration-200 group-hover:opacity-100" data-filter-pill-count> · {matchCount}</span></span>
               <button
                 type="button"
                 aria-label={`Clear group filter ${pinnedGroup}`}
@@ -3963,7 +3968,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               // transform, so just appending active:scale-95 to the
               // className wires the press tactile in one token. Compound
               // with R400-era hover:-translate-y-px gives lift-and-compress.
-              className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono font-medium text-xs border anet-fade-in anet-topo-chip-focus transition-transform duration-200 ease-out hover:-translate-y-px active:scale-95 transform-gpu" data-topo-filter-pill-hover-lift="true"
+              className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono font-medium text-xs border anet-fade-in anet-topo-chip-focus transition-transform duration-200 ease-out hover:-translate-y-px active:scale-95 transform-gpu" data-topo-filter-pill-hover-lift="true"
               title={matchCount > 0 ? `${matchPreview}${matchSuffix} — click to clear` : 'Click to clear vendor filter'}
               onClick={() => setPinnedVendor(null)}
               /* Round 545 / Loop — extends pin-active filter-pill drop-
@@ -3994,7 +3999,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               }}
             >
               {/* R412: see status pill above — filter value fw=600 data tier. */}
-              <span><span className="hidden sm:inline opacity-70 transition-[opacity,letter-spacing] duration-200 group-hover:opacity-100 group-hover:tracking-wide" data-filter-prefix>filter: </span><span className="font-semibold" data-filter-value>{pinnedVendor}</span><span className="opacity-70 tabular-nums transition-opacity duration-200 group-hover:opacity-100" data-filter-pill-count> · {matchCount}</span></span>
+              <span><span className="hidden sm:inline opacity-95 transition-[opacity,letter-spacing] duration-200 group-hover:opacity-100 group-hover:tracking-wide" data-filter-prefix>filter: </span><span className="font-semibold" data-filter-value>{pinnedVendor}</span><span className="opacity-95 tabular-nums transition-opacity duration-200 group-hover:opacity-100" data-filter-pill-count> · {matchCount}</span></span>
               <button
                 type="button"
                 aria-label={`Clear vendor filter ${pinnedVendor}`}
@@ -4066,7 +4071,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               // R495 sibling — 4th filter pill (no `group` prefix variant)
               // joins active:scale-95 press family alongside the 3 group
               // variants above. Same recipe.
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono font-medium text-xs border anet-fade-in anet-topo-chip-focus transition-transform duration-200 ease-out hover:-translate-y-px active:scale-95 transform-gpu" data-topo-filter-pill-hover-lift="true"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono font-medium text-xs border anet-fade-in anet-topo-chip-focus transition-transform duration-200 ease-out hover:-translate-y-px active:scale-95 transform-gpu" data-topo-filter-pill-hover-lift="true"
               title={`${link.from} → ${link.to} (${link.count} msg${link.count === 1 ? '' : 's'}${isHot ? ', hot lane · ≥ 10' : ''}) — click to clear`}
               onClick={() => setPinnedEdgeKey(null)}
               /* Round 546 / Loop — CLOSES pin-active filter-pill drop-
@@ -4267,7 +4272,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                    third and last HTML chip surface, completing
                    coverage across chip-row + vendor-row + pin-
                    intersection. */
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono tabular-nums text-xs border anet-fade-in anet-topo-chip-focus"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono tabular-nums text-xs border anet-fade-in anet-topo-chip-focus"
                 title={tooltip}
                 /* Round 236 / Loop: smooth the empty/non-empty colour
                    crossing. Pre-R236 the chip snap-flipped between
@@ -4382,8 +4387,8 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               Continues the R275-R280 simplification arc. */}
           {vendorDist.length > 2 && (
             <span
-              className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-gray-500/10 text-gray-400 border border-gray-500/20 font-mono"
-              title="Hover to highlight; click to pin"
+              className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--fg-muted)]/10 text-[var(--fg-muted)] border border-[var(--border)] font-mono"
+              title="悬停高亮；点击锁定"
               /* Round 698 — vendor-distribution chip-row outer wrapper
                  joins the R697 wrapper-level :has() halo family. Pre-R698
                  only the chrome-strip wrappers (Layout/nodeSize/zoom)
@@ -4606,7 +4611,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                         fontWeight 600 (font-semibold). The glyph is the
                         vendor identifier — the DATA the operator scans
                         in this chip (A / O / 书 / C / G / ?). R333 set
-                        the count suffix `:N` to text-gray-400 + tabular-
+                        the count suffix `:N` to text-[var(--fg-muted)] + tabular-
                         nums and (via parent inheritance) fw 500. Pre-
                         R369 the LETTER also inherited fw 500 from the
                         chip's font-medium — letter and count read at
@@ -4680,7 +4685,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                         opacity-100 brightens on chip hover. Inner-span
                         hover-brighten family (3rd anchor) — sibling to
                         R355 filter pill prefix/suffix and R414 chip-row
-                        unit. Effective shade at rest: text-gray-400 ×
+                        unit. Effective shade at rest: text-[var(--fg-muted)] ×
                         70 % alpha; on hover: full gray-400. The label-
                         tier-vs-glyph differentiation persists on hover
                         since the glyph (R369 fw=600) stays at full
@@ -4700,7 +4705,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                         transition list extends with 'filter 200ms ease-out'.
                         48th anchor in family. */}
                     <span
-                      className="text-gray-400 tabular-nums opacity-70 transition-[opacity,letter-spacing] duration-200 group-hover:opacity-100 group-hover:tracking-wide"
+                      className="text-[var(--fg-muted)] tabular-nums opacity-95 transition-[opacity,letter-spacing] duration-200 group-hover:opacity-100 group-hover:tracking-wide"
                       data-vendor-letter-count-suffix
                       /* R690 sibling — count suffix halo gate extends from
                          hover-only to (hover || pin). Closes vendor chip
@@ -4783,7 +4788,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               <span
                 // Round 206 / Loop: extend the R204/R205 empty-recede
                 // family to the active-links chip. Pre-R206 "0 active
-                // links" rendered at the same bg-gray-500/10 + full
+                // links" rendered at the same bg-[var(--fg-muted)]/10 + full
                 // opacity as "12 active links" — same eye-no-signal
                 // problem the legend count (R204) and working/online
                 // chips (R205) just solved at their own grain levels.
@@ -4827,10 +4832,12 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                 // family. Sibling to working+online chips (R494). Gated
                 // on `isInteractive` (flowLinks.length > 0) — same R399
                 // conditional pattern used for hover-lift.
-                className={`group tabular-nums font-medium hidden sm:inline px-2.5 py-1 rounded-md border anet-topo-chip-focus transition-transform duration-200 ease-out transform-gpu ${
+                className={`group tabular-nums font-medium hidden sm:inline px-2.5 py-1 rounded-lg border anet-topo-chip-focus transition-transform duration-200 ease-out transform-gpu ${
                   isInteractive
-                    ? 'bg-gray-500/10 text-gray-400 border-gray-500/20 hover:bg-cyan-500/10 hover:text-cyan-200 hover:border-cyan-500/30 hover:-translate-y-px active:scale-95'
-                    : 'bg-gray-500/10 text-gray-400 border-gray-500/20'
+                    ? 'bg-[var(--fg-muted)]/10 text-[var(--fg-muted)] border-[var(--border)] hover:bg-[var(--accent)]/10 hover:text-[var(--accent)] hover:border-[var(--accent)]/30 hover:-translate-y-px active:scale-95'
+                    // `.527`：空态改由"无底色 + 虚线边框"表达退让，不再整块降 opacity。
+                    // 旧做法 opacity 0.5 把 "0 active links" 压到 2.1:1（亮色主题 AA 要求 4.5）。
+                    : 'bg-transparent text-[var(--fg-muted)] border-[var(--border)] border-dashed'
                 }`}
                 data-chip-hover-lift={isInteractive ? 'true' : 'false'}
                 data-chip-group-hover-brighten="true"
@@ -4859,11 +4866,12 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                 tabIndex={isInteractive ? 0 : undefined}
                 style={{
                   cursor: isInteractive ? 'pointer' : undefined,
-                  opacity: isInteractive ? 1 : 0.5,
+                  // `.527`：去掉空态整块 opacity 0.5（会把文字压到 2.1:1）。
+                  // 退让信号交给 bg-transparent + border-dashed，文字保持可读。
                   filter: hoveredActiveLinks && isInteractive
                     ? `drop-shadow(0 0 2px ${pal.legendAccent}80) drop-shadow(0 0 4px ${pal.legendAccent}40)`
                     : undefined,
-                  transition: 'color 200ms ease-out, background-color 200ms ease-out, border-color 200ms ease-out, opacity 200ms ease-out, filter 200ms ease-out',
+                  transition: 'color 200ms ease-out, background-color 200ms ease-out, border-color 200ms ease-out, filter 200ms ease-out',
                 }}
                 onMouseEnter={() => { if (isInteractive) setHoveredActiveLinks(true); }}
                 onMouseLeave={() => setHoveredActiveLinks(false)}
@@ -4883,7 +4891,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                 {/* R362 sibling — active-links chip digit gains font-semibold. */}
                 {/* R539 sibling — active-links chip digit. Same idiom
                     as working + online above. */}
-                <span className="font-semibold transition-[font-weight,letter-spacing] duration-200 group-hover:font-bold group-hover:tracking-wide" data-active-links-chip-digit>{flowLinks.length}</span><span className="opacity-70 transition-[opacity,letter-spacing] duration-200 group-hover:opacity-100 group-hover:tracking-wide" data-active-links-chip-unit> active link{flowLinks.length === 1 ? '' : 's'}</span>
+                <span className="font-semibold transition-[font-weight,letter-spacing] duration-200 group-hover:font-bold group-hover:tracking-wide" data-active-links-chip-digit>{flowLinks.length}</span><span className="opacity-95 transition-[opacity,letter-spacing] duration-200 group-hover:opacity-100 group-hover:tracking-wide" data-active-links-chip-unit> active link{flowLinks.length === 1 ? '' : 's'}</span>
                 {rel ? (() => {
                   // Round 161 / Loop: extend R160's recency-pip
                   // vocabulary up one scope — from per-flow row to
@@ -4915,7 +4923,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                     ? `rgba(13, 148, 136, ${alpha.toFixed(2)})`
                     : `rgba(34, 211, 238, ${alpha.toFixed(2)})`;
                   // Round 342 / Loop: active-links chip freshness suffix
-                  // wrapper text-gray-500 → text-gray-400 (R317
+                  // wrapper text-[var(--fg-dim)] → text-[var(--fg-muted)] (R317
                   // subordinate-text-lift family applied to chrome
                   // inactive Layout toggle + R333 vendor count suffix).
                   // The "last 5s ago" suffix is chip-subordinate
@@ -4943,11 +4951,11 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                     // Joins the R224-R232 info-density tabular-nums
                     // sweep at the chip-row freshness scope. Pure
                     // paint-level change, no geometry shift on rest.
-                    // The R342 text-gray-400 lift + R161 dot freshness
+                    // The R342 text-[var(--fg-muted)] lift + R161 dot freshness
                     // alpha ramp + R317 subordinate-text-lift family
                     // all preserved. data-active-links-freshness-
                     // wrapper attr exposes the wrapper for tests.
-                    <span className="text-gray-400 tabular-nums" data-active-links-freshness-wrapper>
+                    <span className="text-[var(--fg-muted)] tabular-nums" data-active-links-freshness-wrapper>
                       <span
                         data-active-links-freshness-dot
                         data-active-links-freshness-alpha={alpha.toFixed(2)}
@@ -5079,7 +5087,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
             const flows = flowLinks.length;
             const parts: string[] = [];
             parts.push(`${online} agent${online === 1 ? '' : 's'} online`);
-            if (working > 0) parts.push(`${working} working`);
+            if (working > 0) parts.push(`${working} 工作中`);
             if (offline > 0) parts.push(`${offline} offline`);
             parts.push(`${flows} active link${flows === 1 ? '' : 's'}`);
             return `Agent network topology — ${parts.join(' · ')}. Tab to navigate nodes, double-click canvas to reset view.`;
@@ -7388,7 +7396,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                     const memberPreview = members.slice(0, 8).join(', ');
                     const suffix = members.length > 8 ? ` + ${members.length - 8} more` : '';
                     const statusSummary = [
-                      box.statuses.working > 0 ? `${box.statuses.working} working` : null,
+                      box.statuses.working > 0 ? `${box.statuses.working} 工作中` : null,
                       box.statuses.idle    > 0 ? `${box.statuses.idle} idle`       : null,
                       box.statuses.offline > 0 ? `${box.statuses.offline} offline` : null,
                     ].filter(Boolean).join(' · ');
@@ -8031,7 +8039,10 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
             // decay curve shape (linear) unchanged. The visual delta
             // is most pronounced on edges between 5-60 minutes old —
             // where the floor was binding pre-R406.
-            const ageMs = link.last_at ? Math.max(0, Date.now() - Date.parse(link.last_at)) : 0;
+            // R607: 裸 Date.parse 会把无时区时间戳按本地解释（UTC+8 偏移 8 小时），
+            // 连线新鲜度因此整体虚老 —— 统一走 parseHubTime（无时区按 UTC）。
+            const linkAt = parseHubTime(link.last_at || null);
+            const ageMs = linkAt === null ? 0 : Math.max(0, Date.now() - linkAt);
             const fresh = Math.max(0.40, 1 - ageMs / (5 * 60 * 1000));
             // Round 16 arrow-tier binning — keep `topo-arrow` as the
             // medium tier id so the legend swatch picks it up unchanged.
@@ -9437,7 +9448,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
             aria-label={(() => {
               const parts = ['Network hub'];
               if (onlineNodes.length > 0) parts.push(`${onlineNodes.length} online`);
-              if (workingCount > 0) parts.push(`${workingCount} working`);
+              if (workingCount > 0) parts.push(`${workingCount} 工作中`);
               if (flowLinks.length > 0) parts.push(`${flowLinks.length} active link${flowLinks.length === 1 ? '' : 's'}`);
               return parts.join(' · ') + ' — Enter to fit view';
             })()}
@@ -9492,7 +9503,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               const total = sessions.length;
               const parts = [`Network hub`, `${total} session${total === 1 ? '' : 's'}`];
               if (onlineNodes.length > 0) parts.push(`${onlineNodes.length} online`);
-              if (workingCount > 0) parts.push(`${workingCount} working`);
+              if (workingCount > 0) parts.push(`${workingCount} 工作中`);
               if (flowLinks.length > 0) parts.push(`${flowLinks.length} active link${flowLinks.length === 1 ? '' : 's'}`);
               return parts.join(' · ') + '\nclick to fit view';
             })()}</title>
@@ -15263,7 +15274,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               // currentColor inherits cleanly on the rounded card.
               role="button"
               tabIndex={0}
-              aria-label="Topology minimap — click to recenter, Enter to reset view"
+              aria-label="拓扑小地图 —— 点击重新居中，Enter 重置视图"
               title="Minimap · click to recenter · Enter to reset view"
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
@@ -15766,7 +15777,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               transition: 'background-color 200ms ease-out, border-color 200ms ease-out',
             }}
             role="group"
-            aria-label="Node size"
+            aria-label="节点大小"
             data-topo-chrome-fleet-group-trailer
             data-topo-chrome-fleet-group-trailer-breath="19s"
             /* R697 sibling — wrapper-level has-hover halo (see globals.css). */
@@ -15888,7 +15899,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                    brightness is pure paint, no geometric break.
                    data-topo-chrome-nodesize-brightness-hover='1.15'
                    attr documents the hover value for tests. */
-                className={`px-2 py-1 [transition-property:color,background-color,transform,font-weight,filter] duration-200 ease-out transform-gpu active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60 focus-visible:ring-inset hover:brightness-[1.15] ${idx > 0 ? 'border-l' : ''} ${nodeScale === v ? 'bg-cyan-500/15 text-cyan-300 font-medium hover:bg-cyan-500/20 hover:text-cyan-200 active:bg-cyan-500/25' : 'hover:bg-cyan-500/5 active:bg-cyan-500/15 hover:font-medium'}${chromePopping === popKey ? ' anet-chrome-pop' : ''}`}
+                className={`px-2 py-1 [transition-property:color,background-color,transform,font-weight,filter] duration-200 ease-out transform-gpu active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60 focus-visible:ring-inset hover:brightness-[1.15] ${idx > 0 ? 'border-l' : ''} ${nodeScale === v ? 'bg-cyan-500/15 text-cyan-300 font-medium hover:bg-cyan-500/20 hover:text-[var(--accent)] active:bg-cyan-500/25' : 'hover:bg-cyan-500/5 active:bg-cyan-500/15 hover:font-medium'}${chromePopping === popKey ? ' anet-chrome-pop' : ''}`}
                 data-topo-chrome-nodesize-hover-preview-fw={nodeScale === v ? null : '500'}
                 data-topo-chrome-nodesize-brightness-hover="1.15"
                 style={{
@@ -16005,7 +16016,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                 color: pal.legendText,
                 filter: hoveredZoomOut ? `drop-shadow(0 0 2px ${pal.legendAccent}80) drop-shadow(0 0 4px ${pal.legendAccent}40) brightness(1.15)` : undefined,
               }}
-              aria-label="Zoom out"
+              aria-label="缩小"
               title="Zoom out (−)"
             >
               {/* R186: icon pop on click. CSS animation runs once;
@@ -16231,7 +16242,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                    round. */
                 transition: 'color 200ms ease-out, border-color 200ms ease-out, letter-spacing 200ms ease-out, font-weight 200ms ease-out, filter 200ms ease-out',
               }}
-              title="Current zoom level"
+              title="当前缩放"
             >
               {Math.round(view.zoom * 100)}%
             </span>
@@ -16259,7 +16270,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
                 color: pal.legendText,
                 filter: hoveredZoomIn ? `drop-shadow(0 0 2px ${pal.legendAccent}80) drop-shadow(0 0 4px ${pal.legendAccent}40) brightness(1.15)` : undefined,
               }}
-              aria-label="Zoom in"
+              aria-label="放大"
               title="Zoom in (+)"
             >
               {/* R186: icon pop on click. Same one-shot CSS animation
@@ -16316,7 +16327,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
             // active state during press = hover-lift (-1px) + scale-95
             // composes as translateY(-1px) scale(0.95) — lift-and-compress
             // for tactile click feel.
-            className="anet-topo-chrome-reset-breath p-1.5 rounded-md border hover:bg-[var(--hover-tint)] active:bg-[var(--hover-tint-strong)] hover:-translate-y-px active:scale-95 transform-gpu focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60"
+            className="anet-topo-chrome-reset-breath p-1.5 rounded-lg border hover:bg-[var(--hover-tint)] active:bg-[var(--hover-tint-strong)] hover:-translate-y-px active:scale-95 transform-gpu focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60"
             data-topo-chrome-reset-hover-lift="true"
             /* Round 718 / Loop — reset button joins the respiratory
                family at 21 s as the 5th anchor on the chrome-strip
@@ -16376,7 +16387,7 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
               filter: hoveredReset ? `drop-shadow(0 0 2px ${pal.legendAccent}80) drop-shadow(0 0 4px ${pal.legendAccent}40) brightness(1.15)` : undefined,
               transition: 'color 200ms ease-out, background-color 200ms ease-out, border-color 200ms ease-out, transform 200ms ease-out, filter 200ms ease-out',
             }}
-            aria-label="Reset view"
+            aria-label="重置视图"
             title="Reset zoom + pan (0, or double-click the canvas)"
           >
             {/* R184: the refresh-arrow icon does one counter-clockwise
@@ -16501,9 +16512,9 @@ export function TopoGraph({ sessions, sseSessions, renameSignal }: TopoGraphProp
             // R400: hover translateY(-1px) lift — see reset button above for family doc.
             // R493 — fullscreen joins active:scale-95 press family (same as
             // reset above: lift-and-compress compound transform on press).
-            className={`anet-topo-chrome-fullscreen-breath group p-1.5 rounded-md border hover:-translate-y-px active:scale-95 transform-gpu focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60 ${
+            className={`anet-topo-chrome-fullscreen-breath group p-1.5 rounded-lg border hover:-translate-y-px active:scale-95 transform-gpu focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60 ${
               isFullscreen
-                ? 'bg-cyan-500/15 text-cyan-300 font-medium hover:bg-cyan-500/20 hover:text-cyan-200 active:bg-cyan-500/25'
+                ? 'bg-cyan-500/15 text-cyan-300 font-medium hover:bg-cyan-500/20 hover:text-[var(--accent)] active:bg-cyan-500/25'
                 : 'hover:bg-cyan-500/5 active:bg-cyan-500/15'
             }${chromePopping === 'fullscreen' ? ' anet-chrome-pop' : ''}`}
             data-topo-chrome-fullscreen-hover-lift="true"

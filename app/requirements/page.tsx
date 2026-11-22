@@ -12,6 +12,7 @@ import { ownerRefFor, useCurrentUserId } from '../lib/current-user';
 import { TagManager } from './TagManager';
 import { tagColor } from '../lib/tag-catalog';
 import { parseSort, sortRequirements, SORT_KEYS } from '../lib/requirement-sort';
+import { REQUIREMENT_COLUMN_LABEL } from '../lib/status';
 import { PRIORITY_KEYS, isPriorityKey, priorityLabel, priorityTitle } from '../lib/requirement-priority';
 import { planHealth, planHealthRank, planHealthTone } from '../lib/requirement-plan-health';
 import { buildTreeRows } from '../lib/requirement-tree';
@@ -56,11 +57,11 @@ interface Requirement {
 const PRIORITIES = PRIORITY_KEYS;
 
 const COLUMNS: { key: Requirement['column'] | ''; label: string }[] = [
-  { key: '', label: 'All' },
-  { key: 'pool', label: '需求池' },
-  { key: 'doing', label: '进行中' },
-  { key: 'done', label: '完成' },
-  { key: 'abandoned', label: '已放弃' },
+  { key: '', label: '全部' },
+  { key: 'pool', label: REQUIREMENT_COLUMN_LABEL.pool },
+  { key: 'doing', label: REQUIREMENT_COLUMN_LABEL.doing },
+  { key: 'done', label: REQUIREMENT_COLUMN_LABEL.done },
+  { key: 'abandoned', label: REQUIREMENT_COLUMN_LABEL.abandoned },
 ];
 
 const COLUMN_CHIP: Record<string, string> = {
@@ -257,7 +258,7 @@ function SummaryPanel({ rows, labelFor, projects, onPickOwner, onPickProject }: 
   const projectWidest = Math.max(1, ...projectRows.map(([, entry]) => entry.total));
   return (
     <section data-testid="requirements-summary" className="mb-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)]/40 p-3">
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
         {counts.map(item => (
           <div key={item.key} data-testid={`summary-status-${item.key}`} data-count={item.value} className="flex items-center gap-1.5 text-[11px] text-[var(--fg-muted)]">
             <span className={`h-2 w-2 rounded-full ${item.tone}`} />
@@ -1014,14 +1015,14 @@ function RequirementsContent({ networkId }: { networkId: string }) {
   );
 
   return (
-    <div data-requirements-root className="min-h-screen bg-[var(--bg)] text-gray-200">
+    <div data-requirements-root className="min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] bg-[var(--bg)] text-gray-200">
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold text-white">Requirements</h1>
+            <h1 className="text-xl font-semibold text-white">需求</h1>
             {/* 手机首屏寸土寸金：副标题与说明优先让位给第一条需求（实测第一条被推到 741px）。 */}
             <p className="mt-1 hidden text-xs text-[var(--fg-muted)] sm:block">
-              只读视图。派单在 <Link href="/tasks" className="text-[var(--hl)] hover:underline">Tasks</Link>。
+              只读视图。派单在 <Link href="/tasks" className="text-[var(--hl)] hover:underline">任务</Link>。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1055,7 +1056,7 @@ function RequirementsContent({ networkId }: { networkId: string }) {
                 aria-pressed={urgencySort}
                 title="只调整已加载条目的显示顺序（超期 → 今天 → 3 天内 → 其余），不改服务器排序，也不写任何数据"
                 onClick={toggleUrgencySort}
-                className={`rounded-md px-2.5 py-1 text-[11px] transition-colors ${urgencySort ? 'bg-[var(--bg-elevated)] text-[var(--danger)]' : 'text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200'}`}
+                className={`rounded-lg px-2.5 py-1 text-[11px] transition-colors ${urgencySort ? 'bg-[var(--bg-elevated)] text-[var(--danger)]' : 'text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200'}`}
               >
                 按紧迫度
               </button>
@@ -1091,7 +1092,7 @@ function RequirementsContent({ networkId }: { networkId: string }) {
               data-testid="requirements-summary-toggle"
               title="统计已加载结果的分布（不是全网总量）"
               onClick={() => setParam({ summary: summaryOpen ? '' : '1' })}
-              className={`whitespace-nowrap rounded-md border px-2 py-1 text-xs transition-colors ${summaryOpen ? 'border-[var(--accent)] text-[var(--accent-text)]' : 'border-[var(--border)] text-[var(--fg-muted)] hover:text-gray-200'}`}
+              className={`whitespace-nowrap rounded-lg border px-2 py-1 text-xs transition-colors ${summaryOpen ? 'border-[var(--accent)] text-[var(--accent-text)]' : 'border-[var(--border)] text-[var(--fg-muted)] hover:text-gray-200'}`}
             >
               汇总
             </button>
@@ -1101,16 +1102,16 @@ function RequirementsContent({ networkId }: { networkId: string }) {
               data-testid="requirements-view-tree"
               title="按 parent_id 在已加载结果里分层显示"
               onClick={() => setParam({ tree: treeMode ? '' : '1', q: qInput, tag: tagInput })}
-              className={`whitespace-nowrap rounded-md border px-2 py-1 text-xs transition-colors ${treeMode ? 'border-[var(--accent)] text-[var(--accent-text)]' : 'border-[var(--border)] text-[var(--fg-muted)] hover:text-gray-200'}`}
+              className={`whitespace-nowrap rounded-lg border px-2 py-1 text-xs transition-colors ${treeMode ? 'border-[var(--accent)] text-[var(--accent-text)]' : 'border-[var(--border)] text-[var(--fg-muted)] hover:text-gray-200'}`}
             >
               树状
             </button>
           <button
             type="button"
             onClick={() => { setProjectRefresh(n => n + 1); void load(); }}
-            className="hidden rounded-md px-2.5 py-1.5 text-xs text-[var(--fg-muted)] transition-colors hover:bg-[var(--hover-tint)] hover:text-gray-200 sm:block"
+            className="hidden rounded-lg px-2.5 py-1.5 text-xs text-[var(--fg-muted)] transition-colors hover:bg-[var(--hover-tint)] hover:text-gray-200 sm:block"
           >
-            Refresh
+            刷新
           </button>
           </div>
         </div>
@@ -1119,6 +1120,10 @@ function RequirementsContent({ networkId }: { networkId: string }) {
         <div role="group" aria-label="状态筛选，数量为当前已加载结果" className="mb-4 flex flex-wrap items-center gap-1.5">
           {COLUMNS.map(col => {
             const count = col.key ? counts[col.key] || 0 : rows.length;
+            // `.610`：加载期间 rows 为空，`|| 0` 会把"还不知道"显示成 0
+            // （与 `.595`/`.602`/`.604`/`.608` 同族）。首屏未就绪时显示 '—'，
+            // 只有"确实读到了空列表"（loading 结束）才显示 0。
+            const countText = loading && rows.length === 0 ? '—' : String(count);
             const active = status === col.key;
             return (
               <button
@@ -1126,14 +1131,14 @@ function RequirementsContent({ networkId }: { networkId: string }) {
                 type="button"
                 onClick={() => setParam({ status: col.key })}
                 aria-pressed={active}
-                className={`rounded-md px-3 py-1.5 text-xs transition-colors ${
+                className={`rounded-lg px-3 py-1.5 text-xs transition-colors ${
                   active
                     ? 'bg-[var(--bg-elevated)] text-gray-100'
                     : 'text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200'
                 }`}
               >
                 {col.label}
-                <span className="ml-1.5 text-[11px] tabular-nums">{count}</span>
+                <span className="ml-1.5 text-[11px] tabular-nums">{countText}</span>
               </button>
             );
           })}
@@ -1145,7 +1150,7 @@ function RequirementsContent({ networkId }: { networkId: string }) {
             aria-pressed={overdue}
             data-testid="requirements-overdue-toggle"
             onClick={() => setParam({ overdue: overdue ? '' : '1', q: qInput, tag: tagInput })}
-            className={`rounded-md px-3 py-1.5 text-xs transition-colors ${overdue ? 'bg-[var(--bg-elevated)] text-[var(--danger)]' : 'text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200'}`}
+            className={`rounded-lg px-3 py-1.5 text-xs transition-colors ${overdue ? 'bg-[var(--bg-elevated)] text-[var(--danger)]' : 'text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200'}`}
           >
             已逾期
           </button>
@@ -1182,7 +1187,7 @@ function RequirementsContent({ networkId }: { networkId: string }) {
               data-testid="requirements-mine-toggle"
               title="只筛负责人是我的需求（不含我参与的）"
               onClick={() => setParam(mine ? { owner: '', agent_owner: '' } : { owner: mineOwner, agent_owner: '' })}
-              className={`ml-2 rounded-md px-3 py-1.5 text-xs transition-colors ${mine ? 'bg-[var(--bg-elevated)] text-[var(--accent-text)]' : 'text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200'}`}
+              className={`ml-2 rounded-lg px-3 py-1.5 text-xs transition-colors ${mine ? 'bg-[var(--bg-elevated)] text-[var(--accent-text)]' : 'text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200'}`}
             >
               我负责
             </button>
@@ -1194,7 +1199,7 @@ function RequirementsContent({ networkId }: { networkId: string }) {
               data-testid="requirements-participating-toggle"
               title="在已加载的结果里筛参与人是我；Hub 列表没有参与人查询参数"
               onClick={() => setParam({ participant: participating ? '' : mineOwner, q: qInput, tag: tagInput })}
-              className={`rounded-md px-3 py-1.5 text-xs transition-colors ${participating ? 'bg-[var(--bg-elevated)] text-[var(--accent-text)]' : 'text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200'}`}
+              className={`rounded-lg px-3 py-1.5 text-xs transition-colors ${participating ? 'bg-[var(--bg-elevated)] text-[var(--accent-text)]' : 'text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200'}`}
             >
               我参与
             </button>
@@ -1243,7 +1248,7 @@ function RequirementsContent({ networkId }: { networkId: string }) {
               data-testid="requirements-clear-filters"
               onClick={clearFilters}
               title={`清空这些筛选：${activeFilterLabels.join('、')}`}
-              className="ml-auto rounded-md px-2.5 py-1.5 text-xs text-[var(--fg-muted)] underline decoration-dotted underline-offset-2 hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]"
+              className="ml-auto rounded-lg px-2.5 py-1.5 text-xs text-[var(--fg-muted)] underline decoration-dotted underline-offset-2 hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]"
             >
               清空筛选
               <span className="ml-1 tabular-nums text-[var(--fg-dim)]" data-testid="requirements-active-filter-count">{activeFilterLabels.length}</span>
@@ -1267,7 +1272,7 @@ function RequirementsContent({ networkId }: { networkId: string }) {
             data-testid="requirements-mobile-filters"
             aria-expanded={mobileFiltersOpen}
             onClick={() => setMobileFiltersOpen(v => !v)}
-            className="rounded-md border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)]"
+            className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)]"
           >
             {mobileFiltersOpen ? '收起筛选' : `筛选${activeFilterLabels.length ? `（${activeFilterLabels.length}）` : ''}`}
           </button>
@@ -1277,7 +1282,7 @@ function RequirementsContent({ networkId }: { networkId: string }) {
             data-testid="requirements-mobile-refresh"
             aria-label="刷新需求列表"
             onClick={() => { setProjectRefresh(n => n + 1); void load(); }}
-            className="min-h-9 rounded-md border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)]"
+            className="min-h-9 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)]"
           >
             刷新
           </button>
@@ -1360,13 +1365,13 @@ function RequirementsContent({ networkId }: { networkId: string }) {
               type="button"
               data-testid="requirements-manage-tags"
               onClick={() => setTagManagerOpen(true)}
-              className="rounded-md px-2 py-1.5 text-[11px] text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]"
+              className="rounded-lg px-2 py-1.5 text-[11px] text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]"
             >
               管理标签
             </button>
           )}
           {archiveSupported === true && (
-            <label className={`flex min-h-11 items-center gap-2 rounded-md px-2.5 text-xs sm:min-h-9 ${searching ? 'cursor-pointer text-[var(--fg)]' : 'text-[var(--fg-muted)]'}`}>
+            <label className={`flex min-h-11 items-center gap-2 rounded-lg px-2.5 text-xs sm:min-h-9 ${searching ? 'cursor-pointer text-[var(--fg)]' : 'text-[var(--fg-muted)]'}`}>
               <input
                 type="checkbox"
                 checked={includeArchived}
@@ -1382,9 +1387,9 @@ function RequirementsContent({ networkId }: { networkId: string }) {
             <button
               type="button"
               onClick={clearFilters}
-              className="rounded-md px-2.5 py-1.5 text-[11px] text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200"
+              className="rounded-lg px-2.5 py-1.5 text-[11px] text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200"
             >
-              Clear filters
+              清除筛选
             </button>
           )}
         </div>
@@ -1479,7 +1484,7 @@ function RequirementsContent({ networkId }: { networkId: string }) {
               data-testid="requirements-bulk-toggle"
               aria-pressed={bulkMode}
               onClick={toggleBulkMode}
-              className={`rounded-md px-2.5 py-1 text-[11px] transition-colors ${bulkMode ? 'bg-[var(--bg-elevated)] text-[var(--fg)]' : 'text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200'}`}
+              className={`rounded-lg px-2.5 py-1 text-[11px] transition-colors ${bulkMode ? 'bg-[var(--bg-elevated)] text-[var(--fg)]' : 'text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200'}`}
             >
               {bulkMode ? '退出批量' : '批量'}
             </button>
@@ -1490,9 +1495,9 @@ function RequirementsContent({ networkId }: { networkId: string }) {
                 aria-label={showAbandoned ? '收起已放弃列' : '展开已放弃列'}
                 aria-pressed={showAbandoned}
                 onClick={() => setShowAbandoned(value => !value)}
-                className="rounded-md px-2.5 py-1 text-[11px] text-[var(--fg-muted)] transition-colors hover:bg-[var(--hover-tint)] hover:text-gray-200"
+                className="rounded-lg px-2.5 py-1 text-[11px] text-[var(--fg-muted)] transition-colors hover:bg-[var(--hover-tint)] hover:text-gray-200"
               >
-                {showAbandoned ? '收起已放弃' : `已放弃 ${counts.abandoned || 0}`}
+                {showAbandoned ? '收起已放弃' : `已放弃 ${loading && rows.length === 0 ? '—' : counts.abandoned || 0}`}
               </button>
             )}
           </div>
@@ -1879,8 +1884,8 @@ function RequirementsContent({ networkId }: { networkId: string }) {
                   )}
                   <Link href={rowHref(row.id)} data-req-row onClick={() => rememberRowAnchor(row.id)} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 sm:px-4" style={treeMode ? { paddingLeft: 8 + depth * 16 } : undefined}>
                     <span className="w-12 shrink-0 text-[11px] tabular-nums text-[var(--fg-muted)]">#{row.seq}</span>
-                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${COLUMN_CHIP[row.column] || COLUMN_CHIP.abandoned}`}>
-                      {row.column}
+                    <span data-status-chip className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${COLUMN_CHIP[row.column] || COLUMN_CHIP.abandoned}`}>
+                      {REQUIREMENT_COLUMN_LABEL[row.column] || row.column}
                     </span>
                     <span className="min-w-0 flex-1 basis-32 text-sm text-gray-100 sm:basis-0">
                       <span className="block truncate" title={row.name}>{row.name}</span>
@@ -1946,7 +1951,7 @@ function RequirementsContent({ networkId }: { networkId: string }) {
             ref={loadMoreRef}
             disabled={loadingMore}
             onClick={() => load({ cursor, append: true })}
-            className="mx-auto mt-4 block rounded-md px-4 py-2 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200 disabled:opacity-50"
+            className="mx-auto mt-4 block rounded-lg px-4 py-2 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-gray-200 disabled:opacity-50"
           >
             {loadingMore ? '加载中…' : '加载更多'}
           </button>

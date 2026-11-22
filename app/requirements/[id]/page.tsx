@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { REQUIREMENT_COLUMN_LABEL } from '../../lib/status';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
@@ -572,7 +573,7 @@ function RequirementDetailContent({ networkId }: { networkId: string }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[var(--bg)] p-6 text-gray-500">
+      <div className="min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] bg-[var(--bg)] p-6 text-gray-500">
         <div className="mx-auto max-w-4xl space-y-3">
           <div className="h-6 w-2/3 animate-pulse rounded bg-[var(--bg-elevated)]" />
           <div className="h-40 animate-pulse rounded bg-[var(--bg-secondary)]" />
@@ -583,7 +584,7 @@ function RequirementDetailContent({ networkId }: { networkId: string }) {
 
   if (needsLogin) {
     return (
-      <div className="min-h-screen bg-[var(--bg)] p-6">
+      <div className="min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] bg-[var(--bg)] p-6">
         <div className="mx-auto max-w-4xl rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-sm text-amber-300">
           会话已过期，<Link href="/login" className="underline">重新登录</Link>。
         </div>
@@ -591,12 +592,53 @@ function RequirementDetailContent({ networkId }: { networkId: string }) {
     );
   }
 
+  // `.592`：Hub 的错误码直接透出会变成「读取失败：invalid_requirement_id」——
+  // 用户看不懂、也不知道该怎么办。这里把已知码翻译成中文。
+  // `.622`：原始码此前被直接拼进正文（「…拼写有误）（invalid_requirement_id）」），
+  // 属开发者文本漏到界面。现在正文只留中文，原始码进 title —— 用户看得懂，
+  // 排查时悬停仍能看到。未知码同理：中文兜底 + 原始码进 title。
+  const friendlyRequirementError = (code: string): { text: string; code: string } => {
+    const raw = String(code || '');
+    const map: Record<string, string> = {
+      invalid_requirement_id: '需求 ID 无效（链接可能过期或拼写有误）',
+      requirement_not_found: '这条需求不存在或已被删除',
+      not_found: '这条需求不存在或不可见',
+      unauthorized: '没有权限查看这条需求',
+      forbidden: '没有权限查看这条需求',
+      // `.622`：跨网络切换时 Hub 回这个码。此前落到兜底文案，用户读不出"是网络权限问题"。
+      network_access_denied: '当前网络无权访问这条需求',
+    };
+    const zh = map[raw.toLowerCase()];
+    return zh ? { text: zh, code: raw } : { text: '读取需求失败（悬停可查看错误码）', code: raw };
+  };
+
+  // `.624`：写操作失败（保存/评论/清单等）此前直接把 Hub 的原始码显示给用户
+  //（`network_access_denied` 之类）。与读路径同一原则：正文说人话，原始码进 title。
+  // 只对"形如 some_reason_code"的串做包装；本地生成的中文/英文句子原样显示。
+  const describeActionError = (rawErr: string): { text: string; title?: string } => {
+    const code = String(rawErr || '').trim();
+    const map: Record<string, string> = {
+      network_access_denied: '当前网络无权修改这条需求',
+      invalid_requirement_id: '需求 ID 无效',
+      requirement_not_found: '这条需求不存在或已被删除',
+      unauthorized: '没有权限修改这条需求',
+      forbidden: '没有权限修改这条需求',
+    };
+    const zh = map[code.toLowerCase()];
+    if (zh) return { text: zh, title: code };
+    if (/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(code)) {
+      return { text: '保存失败（悬停可查看错误码）', title: code };
+    }
+    return { text: code };
+  };
+
   if (error || !req) {
+    const friendly = error ? friendlyRequirementError(error) : null;
     return (
-      <div className="min-h-screen bg-[var(--bg)] p-6">
+      <div className="min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] bg-[var(--bg)] p-6">
         <div className="mx-auto max-w-4xl">
           <div className="mb-4 rounded-lg border border-red-500/20 bg-red-500/5 px-4 py-3 text-sm text-red-300">
-            {error ? `读取失败：${error}` : '这条需求不存在或不可见。'}
+            {friendly ? <span title={friendly.code}>读取失败：{friendly.text}</span> : '这条需求不存在或不可见。'}
           </div>
           <Link href={backHref} className="text-sm text-blue-400 hover:underline" data-testid="requirement-back">← 返回需求列表</Link>
         </div>
@@ -612,7 +654,7 @@ function RequirementDetailContent({ networkId }: { networkId: string }) {
   const directoryReady = personChoices !== null;
 
   return (
-    <div data-detail-root className="min-h-screen bg-[var(--bg)] text-gray-200">
+    <div data-detail-root className="min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] bg-[var(--bg)] text-gray-200">
       <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
         <div className="mb-4">
           <Link href={backHref} className="text-xs text-gray-500 hover:text-gray-300" data-testid="requirement-back">← 需求列表</Link>
@@ -621,10 +663,10 @@ function RequirementDetailContent({ networkId }: { networkId: string }) {
         <header className="mb-5">
           <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-gray-500">
             <span className="tabular-nums">#{req.seq}</span>
-            <span className={`rounded border px-1.5 py-0.5 ${COLUMN_CHIP[req.column] || COLUMN_CHIP.abandoned}`}>{req.column}</span>
+            <span data-status-chip className={`rounded border px-1.5 py-0.5 ${COLUMN_CHIP[req.column] || COLUMN_CHIP.abandoned}`}>{REQUIREMENT_COLUMN_LABEL[req.column] || req.column}</span>
             <span title={priorityTitle(req.priority)}>{priorityLabel(req.priority)}</span>
-            {req.start && <span>start {String(req.start).slice(0, 10)}</span>}
-            {req.due && <span>due {String(req.due).slice(0, 10)}</span>}
+            {req.start && <span>开始 {String(req.start).slice(0, 10)}</span>}
+            {req.due && <span>截止 {String(req.due).slice(0, 10)}</span>}
             {/* 详情页也说同一句话：列表/看板有「还剩几天」，点进来不该反而没了。 */}
             {(() => {
               const plan = planHealth(req.start, req.due, new Date(), req.column === 'done' || req.column === 'abandoned');
@@ -779,14 +821,14 @@ function RequirementDetailContent({ networkId }: { networkId: string }) {
         {/* #1634 — write surface. Hub keeps the rules (owner must be human,
             node tokens may not delete); this bar only sends whitelisted fields. */}
         <section className="mb-6 flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)] px-3 py-2.5">
-          <span className="text-[11px] uppercase tracking-wide text-gray-600">Status</span>
+          <span className="text-[11px] uppercase tracking-wide text-gray-600">状态</span>
           {COLUMN_OPTIONS.map(opt => (
             <button
               key={opt.key}
               type="button"
               disabled={busy || req.column === opt.key}
               onClick={() => sendPatch({ column: opt.key })}
-              className={`rounded-md border px-2.5 py-1 text-xs transition-colors disabled:opacity-60 ${
+              className={`rounded-lg border px-2.5 py-1 text-xs transition-colors disabled:opacity-60 ${
                 req.column === opt.key
                   ? (COLUMN_CHIP[opt.key] || COLUMN_CHIP.abandoned)
                   : 'border-transparent text-gray-500 hover:bg-[var(--bg-elevated)] hover:text-gray-200'
@@ -934,7 +976,7 @@ function RequirementDetailContent({ networkId }: { networkId: string }) {
           )}
           {editError && !editingDescription && <span role="alert" className="text-[11px] text-[var(--danger)]">{editError}</span>}
           {busy && <span className="text-[11px] text-gray-500">saving…</span>}
-          {actionError && <span className="text-[11px] text-red-400">{actionError}</span>}
+          {actionError && (() => { const d = describeActionError(actionError); return <span className="text-[11px] text-red-400" title={d.title}>{d.text}</span>; })()}
         </section>
 
         <section className="mb-6 rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)] p-4">
@@ -991,7 +1033,7 @@ function RequirementDetailContent({ networkId }: { networkId: string }) {
 
         <section className="mb-6 rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)] p-4">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="text-xs uppercase tracking-wide text-gray-500">Description</h2>
+            <h2 className="text-xs uppercase tracking-wide text-gray-500">描述</h2>
             {!editingDescription ? (
               <button type="button" data-testid="requirement-edit-description" onClick={() => { setDescriptionDraft(req.description || ''); setEditError(''); setEditingDescription(true); }} className="text-[11px] text-gray-400 underline hover:text-gray-200">编辑描述</button>
             ) : (
@@ -1179,7 +1221,7 @@ function RequirementDetailContent({ networkId }: { networkId: string }) {
                         className="flex w-full items-center gap-2 px-2 py-1 text-left text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]"
                       >
                         <span className="tabular-nums text-[11px] text-gray-500">#{row.seq}</span>
-                        <span className="rounded bg-[var(--bg-elevated)] px-1 text-[11px]">{row.column}</span>
+                        <span data-status-chip className="rounded bg-[var(--bg-elevated)] px-1 text-[11px]">{REQUIREMENT_COLUMN_LABEL[row.column] || row.column}</span>
                         <span className="min-w-0 flex-1 truncate">{row.name}</span>
                       </button>
                     </li>
@@ -1198,7 +1240,7 @@ function RequirementDetailContent({ networkId }: { networkId: string }) {
                 <li key={row.id}>
                   <Link href={`/requirements/${row.id}`} className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border)] px-2 py-1.5 text-sm hover:bg-[var(--hover-tint)]">
                     <span className="tabular-nums text-[11px] text-gray-500">#{row.seq}</span>
-                    <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] text-gray-400">{row.column}</span>
+                    <span data-status-chip className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] text-gray-400">{REQUIREMENT_COLUMN_LABEL[row.column] || row.column}</span>
                     <span className="text-[11px] text-gray-400" title={priorityTitle(row.priority)}>{priorityLabel(row.priority)}</span>
                     <span className="min-w-0 flex-1 truncate text-gray-200">{row.name}</span>
                   </Link>
@@ -1231,7 +1273,7 @@ function RequirementDetailContent({ networkId }: { networkId: string }) {
         </section>
 
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)] p-4">
-          <h2 className="mb-2 text-xs uppercase tracking-wide text-gray-500">Activity</h2>
+          <h2 className="mb-2 text-xs uppercase tracking-wide text-gray-500">动态</h2>
           {events.length === 0 ? (
             <EmptyState variant="generic" compact title="还没有动态" sub="状态变更和评论会出现在这里。" />
           ) : (
@@ -1286,9 +1328,9 @@ function RequirementDetailContent({ networkId }: { networkId: string }) {
                 onClick={submitComment}
                 className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-1.5 text-xs text-blue-300 disabled:opacity-50"
               >
-                Add comment
+                添加评论
               </button>
-              {actionError && <span className="text-[11px] text-red-400">{actionError}</span>}
+              {actionError && (() => { const d = describeActionError(actionError); return <span className="text-[11px] text-red-400" title={d.title}>{d.text}</span>; })()}
             </div>
           </div>
         </section>
@@ -1299,9 +1341,9 @@ function RequirementDetailContent({ networkId }: { networkId: string }) {
 
 export default function RequirementDetailPage() {
   const { networkId, ready } = useNetworkId();
-  if (!ready) return <div role="status" className="min-h-screen bg-[var(--bg)] p-6 text-sm text-gray-500">正在确认当前网络…</div>;
+  if (!ready) return <div role="status" className="min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] bg-[var(--bg)] p-6 text-sm text-gray-500">正在确认当前网络…</div>;
   if (!networkId) return (
-    <div className="min-h-screen bg-[var(--bg)] p-6">
+    <div className="min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] bg-[var(--bg)] p-6">
       <div className="mx-auto max-w-4xl"><NetworkRequiredNotice /></div>
     </div>
   );

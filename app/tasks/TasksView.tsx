@@ -17,6 +17,7 @@ import { TaskList, type TaskListItem } from '../components/TaskList';
 import { TaskDetail } from '../components/TaskDetail';
 import {
   TASK_STATUSES,
+  STATUS_LABEL,
   STATUS_DOT_HEX,
   STATUS_BAR_CLASS,
 } from '../lib/status';
@@ -74,6 +75,10 @@ export function decodeIdSegment(seg: string): string {
   }
 }
 
+// 任务列表单页请求上限。CommHub 侧另有 200 条硬上限（limit=500 也只回 200），
+// 因此「返回条数 == 本上限」时总数不可知，界面用 ≥N 表达（`.608`）。
+const TASKS_PAGE_LIMIT = 100;
+
 function TasksViewInner({ initialSelectedId = null }: { initialSelectedId?: string | null }) {
   const searchParams = useSearchParams();
   const { networkId, ready: networkReady } = useNetworkId();
@@ -87,6 +92,10 @@ function TasksViewInner({ initialSelectedId = null }: { initialSelectedId?: stri
   const sameNetwork = taskNetwork === networkId;
   const tasks = sameNetwork ? taskRows : [];
   const count = sameNetwork ? taskCount : 0;
+  // `.608`：CommHub /api/tasks 的 count 是「本次回了几条」，不是总数
+  // （实测 len 200 / count 200，且 limit=500 也只回 200、offset/page 被忽略）。
+  // 所以当返回条数顶到本页请求上限时，总数不可知 —— 页面必须显示 ≥N，不能显示 N。
+  const totalSaturated = tasks.length >= TASKS_PAGE_LIMIT && count <= tasks.length;
   const loading = !sameNetwork || taskLoading;
   const error = sameNetwork ? taskError : '';
   const taskGeneration = useRef(0);
@@ -209,7 +218,7 @@ function TasksViewInner({ initialSelectedId = null }: { initialSelectedId?: stri
       if (filterStatus) params.set('status', filterStatus);
       if (filterFrom) params.set('from_name', filterFrom);
       if (filterTo) params.set('to_name', filterTo);
-      params.set('limit', '100');
+      params.set('limit', String(TASKS_PAGE_LIMIT));
 
       const res = await fetch(`/api/hub/tasks?${params.toString()}`);
       if (!isCurrent()) return;
@@ -313,7 +322,7 @@ function TasksViewInner({ initialSelectedId = null }: { initialSelectedId?: stri
     <div
       data-testid="tasks-layout"
       data-selected-id={selectedId ?? ''}
-      className="min-h-screen max-w-full overflow-x-hidden bg-[var(--bg)] text-[var(--fg)] flex"
+      className="min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] max-lg:h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] max-lg:overflow-hidden max-w-full overflow-x-hidden bg-[var(--bg)] text-[var(--fg)] flex"
     >
       {/* Rail — desktop always visible; on mobile it holds the whole
           page (detail becomes a full-screen overlay). No "toggle
@@ -324,19 +333,21 @@ function TasksViewInner({ initialSelectedId = null }: { initialSelectedId?: stri
           layout showing "one thing twice". */}
       <aside
         data-testid="task-list-column"
-        className={`flex flex-col w-full sm:w-[380px] shrink-0 min-h-screen sticky top-0 border-r border-[var(--border)] ${
+        className={`flex flex-col w-full sm:w-[380px] shrink-0 min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] max-lg:h-full max-lg:min-h-0 max-lg:overflow-hidden sticky top-0 border-r border-[var(--border)] ${
           selectedId && !isDesktop ? 'hidden' : 'flex'
         }`}
       >
         <div className="px-4 py-3 border-b border-[var(--border)]">
           <div className="flex items-center gap-3 mb-3">
-            <h1 className="text-xl font-semibold text-[var(--fg)] lg:ml-0 ml-10">Tasks</h1>
-            {tasksScoped.length < count && (
+            <h1 className="text-xl font-semibold text-[var(--fg)] lg:ml-0 ml-10">任务</h1>
+            {(tasksScoped.length < count || totalSaturated) && (
               <span
                 className="text-xs bg-[var(--bg-elevated)] text-[var(--fg-muted)] px-2 py-0.5 rounded-full tabular-nums"
-                title={`Showing ${tasksScoped.length} of ${count} tasks`}
+                title={totalSaturated
+                  ? `已加载 ${tasksScoped.length} 条；服务端单次最多回 ${TASKS_PAGE_LIMIT} 条，实际可能更多`
+                  : `Showing ${tasksScoped.length} of ${count} tasks`}
               >
-                {tasksScoped.length} / {count}
+                {tasksScoped.length} / {totalSaturated ? '≥' : ''}{count}
               </span>
             )}
           </div>
@@ -354,7 +365,7 @@ function TasksViewInner({ initialSelectedId = null }: { initialSelectedId?: stri
                         key={s || 'all'}
                         onClick={() => setFilterStatus(s)}
                         disabled={cnt === 0 && s !== '' && !isActive}
-                        className={`px-2.5 py-1 rounded-md text-xs transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap disabled:opacity-30 disabled:cursor-not-allowed ${
+                        className={`px-2.5 py-1 rounded-lg text-xs transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap disabled:opacity-30 disabled:cursor-not-allowed ${
                           isActive
                             ? 'bg-[var(--bg-elevated)] text-[var(--fg)]'
                             : 'text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)]'
@@ -367,7 +378,7 @@ function TasksViewInner({ initialSelectedId = null }: { initialSelectedId?: stri
                             style={{ backgroundColor: STATUS_DOT_HEX[s] || '#6b7280' }}
                           />
                         )}
-                        <span>{s || 'All'}</span>
+                        <span>{s ? (STATUS_LABEL[s] ?? s) : '全部'}</span>
                         <span
                           className={`text-[11px] tabular-nums ${
                             isActive ? 'text-[var(--fg-muted)]' : 'text-[var(--fg-dim)]'
@@ -384,30 +395,32 @@ function TasksViewInner({ initialSelectedId = null }: { initialSelectedId?: stri
               {/* From/To filters */}
               <div className="flex flex-wrap items-center gap-1.5 mb-2">
                 <div className="flex items-center gap-1 rounded border border-[var(--border)] bg-[var(--bg-secondary)] px-2 py-1 focus-within:border-[var(--border-hover)]">
-                  <span className="text-[11px] uppercase tracking-wide text-[var(--fg-muted)]">From</span>
+                  <span className="text-[11px] uppercase tracking-wide text-[var(--fg-muted)]">发起人</span>
                   <input
                     type="text"
                     value={filterFrom}
                     onChange={(e) => setFilterFrom(e.target.value)}
-                    placeholder="any"
+                    placeholder="全部"
+                    aria-label="起始日期"
                     data-testid="tasks-filter-from"
                     className="w-16 bg-transparent text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] focus:outline-none"
                   />
                 </div>
                 <div className="flex items-center gap-1 rounded border border-[var(--border)] bg-[var(--bg-secondary)] px-2 py-1 focus-within:border-[var(--border-hover)]">
-                  <span className="text-[11px] uppercase tracking-wide text-[var(--fg-muted)]">To</span>
+                  <span className="text-[11px] uppercase tracking-wide text-[var(--fg-muted)]">接收方</span>
                   <input
                     type="text"
                     value={filterTo}
                     onChange={(e) => setFilterTo(e.target.value)}
-                    placeholder="any"
+                    placeholder="全部"
+                    aria-label="结束日期"
                     data-testid="tasks-filter-to"
                     className="w-16 bg-transparent text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] focus:outline-none"
                   />
                 </div>
                 {deptChoices.length > 0 && (
                   <div className="flex items-center gap-1 rounded border border-[var(--border)] bg-[var(--bg-secondary)] px-2 py-1">
-                    <span className="text-[11px] uppercase tracking-wide text-[var(--fg-muted)]">Dept</span>
+                    <span className="text-[11px] uppercase tracking-wide text-[var(--fg-muted)]">部门</span>
                     <select
                       value={filterDept}
                       onChange={(e) => setDeptAndUrl(e.target.value)}
@@ -484,7 +497,7 @@ function TasksViewInner({ initialSelectedId = null }: { initialSelectedId?: stri
               <button
                 type="button"
                 onClick={() => { setLoading(true); setError(''); void fetchTasks(); }}
-                className="mt-3 rounded-md bg-[var(--bg-elevated)] px-3 py-1.5 text-xs text-[var(--fg)] hover:bg-[var(--hover-tint)]"
+                className="mt-3 rounded-lg bg-[var(--bg-elevated)] px-3 py-1.5 text-xs text-[var(--fg)] hover:bg-[var(--hover-tint)]"
               >
                 重试
               </button>
@@ -530,7 +543,7 @@ function TasksViewInner({ initialSelectedId = null }: { initialSelectedId?: stri
       {selectedId && isDesktop && (
         <section
           data-testid="task-detail-column"
-          className="flex-1 min-w-0 min-h-screen"
+          className="flex-1 min-w-0 min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))]"
         >
           <TaskDetail taskId={selectedId} onClose={closeDetail} onRetried={fetchTasks} />
         </section>
@@ -546,9 +559,15 @@ function TasksViewInner({ initialSelectedId = null }: { initialSelectedId?: stri
       {!selectedId && isDesktop && (
         <section
           data-testid="task-detail-empty"
-          className="flex-1 min-w-0 min-h-screen flex items-center justify-center text-sm text-gray-600"
+          className="flex-1 min-w-0 min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] flex flex-col items-center justify-center gap-2 px-6 text-center"
         >
-          请从左侧列表选择一条任务查看详情
+          {/* `.577`：整块右侧区域此前只有一句灰字，1366 上看起来像"没加载出来"。
+              改为"标题 + 可执行提示 + 当前条数"，让这块空白说明自己在等什么。 */}
+          <p className="text-sm text-[var(--fg-muted)]">未选择任务</p>
+          <p className="text-xs text-[var(--fg-dim)]">从左侧点任意一条查看详情，或用 ↑ ↓ 键切换。</p>
+          <p className="text-xs text-[var(--fg-dim)]">
+            当前列表共 {tasksScoped.length} 条{totalSaturated ? `（服务端单次最多回 ${TASKS_PAGE_LIMIT} 条，实际可能更多）` : ''}
+          </p>
         </section>
       )}
     </div>
@@ -562,8 +581,8 @@ export function TasksView({ initialSelectedId = null }: { initialSelectedId?: st
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#0b0b0d] text-gray-100 p-4 sm:p-6">
-          <div className="lg:ml-0 ml-10 text-gray-500 text-sm">Loading tasks…</div>
+        <div className="min-h-[calc(100dvh-var(--health-banner-h,0px)-var(--shell-bottom-pad,0px))] bg-[#0b0b0d] text-gray-100 p-4 sm:p-6">
+          <div className="lg:ml-0 ml-10 text-gray-500 text-sm">正在加载任务…</div>
         </div>
       }
     >

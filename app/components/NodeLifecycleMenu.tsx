@@ -37,6 +37,12 @@ export interface NodeLifecycleMenuProps {
   nodeId: string;
   alias: string;
   lifecycleState: LifecycleState | null | undefined;
+  /** `.646`：该节点是否由 daemon 托管。false ⇒ 本菜单三个操作都不可用，只给出原因。
+   *  undefined（未知/旧接口）保持原有行为，不擅自禁用。
+   *  `.648`：配合 `controlLoading` 区分"未知"的两种来源——列表还没回来时不能当成可控制。 */
+  canControl?: boolean;
+  /** `.648`：节点列表尚未返回，`canControl` 的 undefined 只代表"还在读"。 */
+  controlLoading?: boolean;
   networkId?: string | null;
   /** Called when a lifecycle op completes successfully (caller refreshes nodes list). */
   onCompleted?: () => void;
@@ -111,6 +117,8 @@ export function NodeLifecycleMenu({
   networkId,
   onCompleted,
   attrsSnapshot,
+  canControl,
+  controlLoading,
 }: NodeLifecycleMenuProps) {
   // All hooks above any early return (avoid hooks-order regression that
   // bit the mobile app at v0.1.29; 通信龙 explicit call-out for PR2).
@@ -167,6 +175,15 @@ export function NodeLifecycleMenu({
       key: 'loading', disabled: true, onClick: () => {},
     });
   } else if (isActive) {
+    if (controlLoading && canControl === undefined) {
+      // `.648`：节点列表还没回来——此时"未知"不代表可控制。线上实测 /nodes 与设置面板
+      // 都会先渲染一版可点按钮，约 3 秒后才变成"未托管"。这里直接给读取态。
+      items.push({ label: '正在读取可托管状态…', key: 'control-loading', disabled: true, onClick: () => {} });
+    } else if (canControl === false) {
+      // `.646`：未托管节点在这里做不了任何生命周期操作，直接给出一条可核验的说明，
+      // 而不是渲染"点了会失败"的按钮（本仓 no-dead-buttons 规则）。
+      items.push({ label: '需在所在机器上手动操作（未由 daemon 托管）', key: 'hint', disabled: true, onClick: () => {} });
+    } else {
     items.push({ label: restartBusy ? '重启中…' : '重启节点', key: 'restart', disabled: restartBusy, onClick: onRestart });
     // #492 goal-3: attribute editor — available in every non-loading
     // state (you can edit a stopped node's metadata too). Hidden when
@@ -174,6 +191,7 @@ export function NodeLifecycleMenu({
     if (attrsSnapshot) items.push({ label: '编辑属性', key: 'edit-attrs', onClick: () => { setMenuOpen(false); setAttrsModal(true); } });
     if (caps === null || caps.stop) items.push({ label: '停止节点', key: 'stop', onClick: () => { setMenuOpen(false); setStopModal(true); } });
     if (caps === null || caps.delete) items.push({ label: '删除节点', key: 'delete', danger: true, onClick: () => { setMenuOpen(false); setDeleteModal(true); } });
+    }
   } else if (isStopped) {
     // stopped + stop_failed: "启动" = restart_node (hub resets lifecycle_state→active on success per PR1.2a)
     items.push({ label: restartBusy ? '启动中…' : '启动节点', key: 'restart', disabled: restartBusy, onClick: onRestart });
@@ -195,7 +213,7 @@ export function NodeLifecycleMenu({
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         onClick={() => setMenuOpen(v => !v)}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-gray-400 hover:bg-[var(--hover-tint)] hover:text-[var(--fg)] focus:outline-none focus:ring-1 focus:ring-cyan-500/50"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-[var(--hover-tint)] hover:text-[var(--fg)] focus:outline-none focus:ring-1 focus:ring-cyan-500/50"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
           <circle cx="12" cy="5" r="1.6" />
@@ -228,7 +246,7 @@ export function NodeLifecycleMenu({
 
       {/* Last error inline (under the button) — pass-through hub's structured fields */}
       {lastError && lastError.ok === false && !stopModal && !deleteModal && (
-        <div className="absolute right-0 z-40 mt-1 w-72 rounded-md border border-red-700/40 bg-red-900/20 px-3 py-2 text-xs text-red-200">
+        <div className="absolute right-0 z-40 mt-1 w-72 rounded-lg border border-red-700/40 bg-red-900/20 px-3 py-2 text-xs text-red-200">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
               <div className="font-semibold">{lastError.error || 'error'}</div>
@@ -324,7 +342,7 @@ function StopNodeModal({ alias, nodeId, networkId, onClose, onCompleted }: Modal
           </div>
           {/* Surface hub's structured payload field-by-field; never collapse to generic */}
           {reply && reply.ok === false && (
-            <div className="rounded-md border border-red-700/40 bg-red-900/20 px-3 py-2 text-xs text-red-200">
+            <div className="rounded-lg border border-red-700/40 bg-red-900/20 px-3 py-2 text-xs text-red-200">
               <div className="font-semibold">{reply.error}</div>
               {reply.message ? <div className="mt-0.5 text-red-300/80">{reply.message}</div> : null}
               {typeof reply.in_flight_count === 'number' && (
@@ -336,7 +354,7 @@ function StopNodeModal({ alias, nodeId, networkId, onClose, onCompleted }: Modal
             </div>
           )}
           {(inFlight > 0 || force) && (
-            <label className="flex items-start gap-2 rounded-md border border-amber-700/40 bg-amber-900/10 px-3 py-2 text-xs text-amber-200">
+            <label className="flex items-start gap-2 rounded-lg border border-amber-700/40 bg-amber-900/10 px-3 py-2 text-xs text-amber-200">
               <input
                 type="checkbox"
                 checked={force}
@@ -350,12 +368,12 @@ function StopNodeModal({ alias, nodeId, networkId, onClose, onCompleted }: Modal
           )}
         </div>
         <div className="flex items-center justify-end gap-2 border-t border-[#26262b] px-4 py-3">
-          <button type="button" disabled={busy} onClick={onClose} className="rounded-md px-3 py-1.5 text-sm text-gray-400 hover:text-gray-200 disabled:opacity-50">取消</button>
+          <button type="button" disabled={busy} onClick={onClose} className="rounded-lg px-3 py-1.5 text-sm text-gray-400 hover:text-gray-200 disabled:opacity-50">取消</button>
           <button
             type="button"
             disabled={busy || (inFlight > 0 && !force)}
             onClick={onConfirm}
-            className="rounded-md bg-cyan-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-lg bg-cyan-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? '停止中…' : '确认停止'}
           </button>
@@ -417,7 +435,7 @@ function DeleteNodeModal({ alias, nodeId, networkId, onClose, onCompleted }: Mod
 
           {/* Surface hub's structured payload field-by-field */}
           {reply && reply.ok === false && (
-            <div className="rounded-md border border-red-700/40 bg-red-900/20 px-3 py-2 text-xs text-red-200">
+            <div className="rounded-lg border border-red-700/40 bg-red-900/20 px-3 py-2 text-xs text-red-200">
               <div className="font-semibold">{reply.error}</div>
               {reply.message ? <div className="mt-0.5 text-red-300/80">{reply.message}</div> : null}
               {typeof reply.in_flight_count === 'number' && (
@@ -428,7 +446,7 @@ function DeleteNodeModal({ alias, nodeId, networkId, onClose, onCompleted }: Mod
           )}
 
           {(inFlight > 0 || force) && (
-            <label className="flex items-start gap-2 rounded-md border border-amber-700/40 bg-amber-900/10 px-3 py-2 text-xs text-amber-200">
+            <label className="flex items-start gap-2 rounded-lg border border-amber-700/40 bg-amber-900/10 px-3 py-2 text-xs text-amber-200">
               <input
                 type="checkbox"
                 checked={force}
@@ -453,7 +471,7 @@ function DeleteNodeModal({ alias, nodeId, networkId, onClose, onCompleted }: Mod
               value={confirmInput}
               onChange={e => setConfirmInput(e.target.value)}
               placeholder={alias}
-              className="w-full rounded-md border border-[#26262b] bg-[#0e0e10] px-3 py-2 text-sm text-gray-200 focus:border-red-500 focus:outline-none"
+              className="w-full rounded-lg border border-[#26262b] bg-[#0e0e10] px-3 py-2 text-sm text-gray-200 focus:border-red-500 focus:outline-none"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
@@ -464,12 +482,12 @@ function DeleteNodeModal({ alias, nodeId, networkId, onClose, onCompleted }: Mod
           </label>
         </div>
         <div className="flex items-center justify-end gap-2 border-t border-[#26262b] px-4 py-3">
-          <button type="button" disabled={busy} onClick={onClose} className="rounded-md px-3 py-1.5 text-sm text-gray-400 hover:text-gray-200 disabled:opacity-50">取消</button>
+          <button type="button" disabled={busy} onClick={onClose} className="rounded-lg px-3 py-1.5 text-sm text-gray-400 hover:text-gray-200 disabled:opacity-50">取消</button>
           <button
             type="button"
             disabled={busy || !confirmValid || (inFlight > 0 && !force)}
             onClick={onConfirm}
-            className="rounded-md bg-red-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-lg bg-red-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? '删除中…' : `删除 ${alias}`}
           </button>

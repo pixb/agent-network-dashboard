@@ -75,11 +75,11 @@ export default function LogsPage() {
   }, [fetchLogs]);
 
   return (
-    <div className="min-h-screen bg-[#0b0b0d] text-gray-100 p-4 sm:p-6">
+    <div className="min-h-full bg-[#0b0b0d] text-gray-100 p-4 sm:p-6">
       {/* #209 R36: mobile vertical rhythm — same R28/R30/R31 pattern,
           mb-6 → mb-4 sm:mb-6 here and on the action-filter strip below. */}
       <div className="flex items-center gap-4 mb-4 sm:mb-6">
-        <h1 className="text-2xl font-bold text-white lg:ml-0 ml-10">Audit Log</h1>
+        <h1 className="text-2xl font-bold text-white lg:ml-0 ml-10">审计日志</h1>
         {/* Round 87: dropped {logs.length} header chip — r43 added
             `All <count>` to the action-filter strip below, which
             duplicated this value 40px away. Matches r86 /server-logs. */}
@@ -94,12 +94,12 @@ export default function LogsPage() {
           const counts: Record<string, number> = {};
           logs.forEach(l => { counts[l.action] = (counts[l.action] || 0) + 1; });
           const chips: { key: string; label: string; dot?: string }[] = [
-            { key: '',                label: 'All' },
-            { key: 'login',           label: 'login',           dot: ACTION_STRIPE.login },
-            { key: 'login_failed',    label: 'login_failed',    dot: ACTION_STRIPE.login_failed },
-            { key: 'register',        label: 'register',        dot: ACTION_STRIPE.register },
-            { key: 'create_network',  label: 'create_network',  dot: ACTION_STRIPE.create_network },
-            { key: 'send_task',       label: 'send_task',       dot: ACTION_STRIPE.send_task },
+            { key: '',                label: '全部' },
+            { key: 'login',           label: '登录',           dot: ACTION_STRIPE.login },
+            { key: 'login_failed',    label: '登录失败',    dot: ACTION_STRIPE.login_failed },
+            { key: 'register',        label: '注册',        dot: ACTION_STRIPE.register },
+            { key: 'create_network',  label: '创建网络',  dot: ACTION_STRIPE.create_network },
+            { key: 'send_task',       label: '发送任务',       dot: ACTION_STRIPE.send_task },
           ];
           return chips.map(c => {
             const count = c.key === '' ? logs.length : counts[c.key] || 0;
@@ -110,7 +110,7 @@ export default function LogsPage() {
                 type="button"
                 onClick={() => setFilterAction(c.key)}
                 disabled={count === 0 && c.key !== ''}
-                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0 whitespace-nowrap ${
+                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0 whitespace-nowrap ${
                   isActive
                     ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/30'
                     : 'text-gray-500 hover:text-gray-200 hover:bg-[#1c1c1f] border border-transparent'
@@ -161,6 +161,10 @@ export default function LogsPage() {
         <div className="animate-pulse space-y-2">
           {[1,2,3,4,5].map(i => <div key={i} className="h-14 bg-gray-800/20 rounded-lg" />)}
         </div>
+      ) : error ? (
+        // `.577`：加载失败时不要再叠一句"暂无审计日志"——一边说失败一边说没有，
+        // 用户无法判断到底哪句是真的。失败态只留上面的错误提示 + 重试入口。
+        null
       ) : logs.length === 0 ? (
         <EmptyState variant="logs" />
       ) : (
@@ -181,8 +185,8 @@ export default function LogsPage() {
                 style={{ backgroundColor: ACTION_STRIPE[log.action] || 'transparent' }}
               />
               <div className="flex flex-wrap items-center gap-2 mb-1">
-                <span className={`text-xs px-2 py-0.5 rounded-md border ${ACTION_COLORS[log.action] || 'bg-gray-500/10 text-gray-400 border-gray-500/20'}`}>
-                  {log.action}
+                <span className={`text-xs px-2 py-0.5 rounded-lg border ${ACTION_COLORS[log.action] || 'bg-gray-500/10 text-gray-400 border-gray-500/20'}`}>
+                  {({ login: '登录', login_failed: '登录失败', register: '注册', create_network: '创建网络', send_task: '发送任务' } as Record<string, string>)[log.action] ?? log.action}
                 </span>
                 {userName && <AliasAvatar alias={userName} size={16} />}
                 <span className="text-sm text-gray-200 font-medium">{userName}</span>

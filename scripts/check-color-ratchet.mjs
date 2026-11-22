@@ -31,6 +31,33 @@ const RE = /(bg|text|border|ring)-\[#[0-9a-fA-F]{3,8}\]|(bg|text|border|ring|div
 // 字号 `text-[9px]|[10px]|[13px]` 不在 11/12/14/16/20 内。实测这两组一周内还在净增
 // （rounded-md 178→206、text-[10px] 144→208），所以先拦新增、再分批迁移。
 const SCALE_RE = /\brounded-md\b|\btext-\[(?:9|10|13)px\](?![0-9a-zA-Z])/g;
+// 第五族（.449）：任意值（尺寸类）。规则来自设计侧 spec 的「两档 + 三档字号」：
+//   宽度 760 / 480 · 高度 85vh / 50vh · 字号 11 / 12 / 14 · 行内控件高 var(--control-h)
+// 白名单之外视为特例，必须同行注释 `/* exception: 原因 */`；存量走基线（grandfather），只拦新增。
+const ARB_RE = /\b(?:max|min)-w-\[(\d+)px\]|\b(?:max|min)-h-\[(\d+)vh\]|\btext-\[(\d+)px\]|\bh-\[(\d+)px\]/g;
+const ARB_ALLOW = { w: new Set([760, 480]), hvh: new Set([85, 50]), text: new Set([11, 12, 14]), hpx: new Set([]) };
+function countArbitrary(src) {
+  let n = 0;
+  // 按行扫：同一行里写 `/* exception: 原因 */` 即跳过该行（特例必须能真的生效，
+  // 否则开发者被卡住后唯一出路就是 --update —— 那正好是第二个洞）。
+  // 本族都是单行 class 串，按行扫不会漏掉跨行拼接的场景。
+  for (const rawLine of src.split('\n')) {
+    if (rawLine.includes('exception:')) continue; // 先看原始行（注释还没被去掉）
+    // 行尾 `//` 也要剥（2026-11-11：塞一行含 text-[10px] 的行内注释曾让 arbitrary 66 → 67）。
+    // 协议保护：`https://` 里 `//` 前是 ':'，正则要求前一个字符不是 ':'。
+    const line = rawLine
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|[^:])\/\/(?!\/).*$/, '$1');
+    for (const m of line.matchAll(ARB_RE)) {
+      const [tok] = m;
+      const num = Number(m[1] ?? m[2] ?? m[3] ?? m[4]);
+      const kind = tok.includes('-w-[') ? 'w' : tok.includes('-h-[') && tok.includes('vh]') ? 'hvh' : tok.startsWith('text-') ? 'text' : 'hpx';
+      if (!ARB_ALLOW[kind].has(num)) n++;
+    }
+  }
+  return n;
+}
+
 const PALETTE_RE = /(?:bg|text|border|ring|divide|from|to|via|fill|stroke)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g;
 // 基线放在同一个文件里（{ hardcoded, palette }），不新增 scripts 文件：
 // OSS readiness 只允许已评审的 scripts 清单，新增数据文件会被判 unknown。
@@ -49,8 +76,14 @@ function* walk(dir) {
 // 只去块注释与整行 // 注释——行内 // 可能是 URL（https://…），不能一概截断。
 function stripComments(text) {
   const withoutBlocks = text.replace(/\/\*[\s\S]*?\*\//g, '');
-  return withoutBlocks
+  // 行尾 `//` 注释也要剥掉：否则"写一句解释性注释"会让债务 +1
+  // （2026-11-11 设计师指出的计数漏洞：.488 的 rounded-md 基线里混进了 1 条历史说明）。
+  // 不误删协议：`https://x` 中 `//` 前是 ':'，本正则要求前一个字符不是 ':'。
+  // 已知边界：字符串里的协议相对地址 `'//cdn/...'` 会被当成注释剥掉（罕见，且方向上只会低估）。
+  const withoutTrailing = withoutBlocks
     .split('\n')
+    .map((line) => line.replace(/(^|[^:])\/\/(?!\/).*$/, '$1'));
+  return withoutTrailing
     .filter((line) => {
       const s = line.trim();
       return !(s.startsWith('//') || s.startsWith('*'));
@@ -61,16 +94,22 @@ function stripComments(text) {
 const counts = {};
 const paletteCounts = {};
 const scaleCounts = {};
-let scanned = 0, total = 0, paletteTotal = 0, scaleTotal = 0;
+const arbCounts = {};
+let scanned = 0, total = 0, paletteTotal = 0, scaleTotal = 0, arbTotal = 0;
 for (const f of walk(join(ROOT, 'app'))) {
   scanned++;
-  const src = stripComments(readFileSync(f, 'utf8'));
+  const raw = readFileSync(f, 'utf8');
+  const src = stripComments(raw);
   const n = (src.match(RE) || []).length;
   if (n > 0) { counts[relative(ROOT, f)] = n; total += n; }
   const pn = (src.match(PALETTE_RE) || []).length;
   if (pn > 0) { paletteCounts[relative(ROOT, f)] = pn; paletteTotal += pn; }
   const sn = (src.match(SCALE_RE) || []).length;
   if (sn > 0) { scaleCounts[relative(ROOT, f)] = sn; scaleTotal += sn; }
+  // 注意：countArbitrary 吃 raw —— 它内部要先读 `exception:` 标记（那是块注释，若先删就失效）。
+  // 行内 `//` 注释在函数内部逐行剥掉（见下），所以注释不会计债。
+  const an = countArbitrary(raw);
+  if (an > 0) { arbCounts[relative(ROOT, f)] = an; arbTotal += an; }
 }
 if (scanned === 0) {
   console.error('color-ratchet: 🔴 scanned ZERO files — scope regression, refusing to pass.');
@@ -78,8 +117,37 @@ if (scanned === 0) {
 }
 
 if (process.argv.includes('--update')) {
-  writeFileSync(BASELINE_PATH, JSON.stringify({ hardcoded: counts, palette: paletteCounts, scale: scaleCounts }, null, 2) + '\n');
-  console.log(`color-ratchet: baseline updated — ${scanned} files scanned, ${total} hardcoded color classes across ${Object.keys(counts).length} files; ${paletteTotal} named-palette classes across ${Object.keys(paletteCounts).length} files; ${scaleTotal} off-scale size classes across ${Object.keys(scaleCounts).length} files.`);
+  const force = process.argv.includes('--force');
+  let prev = null;
+  try { prev = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')); } catch { prev = null; }
+  if (prev && !force) {
+    const families = [['hardcoded', counts], ['palette', paletteCounts], ['scale', scaleCounts], ['arbitrary', arbCounts]];
+    const increases = [];
+    const decreases = [];
+    for (const [key, cur] of families) {
+      const oldMap = prev[key] ?? {};
+      for (const [f, n] of Object.entries(cur)) {
+        const base = oldMap[f] ?? 0;
+        if (n > base) increases.push(`${key} ${f}: ${base} → ${n} (+${n - base})`);
+      }
+      for (const [f, base] of Object.entries(oldMap)) {
+        const n = cur[f] ?? 0;
+        if (n < base) decreases.push(`${key} ${f}: ${base} → ${n} (−${base - n})`);
+      }
+    }
+    if (increases.length) {
+      console.error('color-ratchet: 🔴 --update 拒绝写入：基线只能收紧，不能抬高。以下文件变多了：');
+      for (const r of increases) console.error('  ' + r);
+      console.error('  如果确实要新增债务，请显式加 --force（会在评审里被看见）。');
+      process.exit(1);
+    }
+    if (decreases.length) {
+      console.log(`color-ratchet: 基线收紧 ${decreases.length} 处：`);
+      for (const r of decreases) console.log('  ' + r);
+    }
+  }
+  writeFileSync(BASELINE_PATH, JSON.stringify({ hardcoded: counts, palette: paletteCounts, scale: scaleCounts, arbitrary: arbCounts }, null, 2) + '\n');
+  console.log(`color-ratchet: baseline updated — ${scanned} files scanned, ${total} hardcoded color classes across ${Object.keys(counts).length} files; ${paletteTotal} named-palette classes across ${Object.keys(paletteCounts).length} files; ${scaleTotal} off-scale size classes across ${Object.keys(scaleCounts).length} files; ${arbTotal} off-whitelist arbitrary sizes across ${Object.keys(arbCounts).length} files.`);
   process.exit(0);
 }
 
@@ -147,4 +215,22 @@ if (scaleRegressions.length) {
   for (const r of scaleRegressions) console.error('  ' + r);
   process.exit(1);
 }
+const arbBaseline = baselineFile.arbitrary ?? null;
+if (arbBaseline === null) {
+  console.error(`color-ratchet: 🔴 arbitrary baseline missing in ${BASELINE_PATH}. Generate with --update.`);
+  process.exit(2);
+}
+const arbTotalBaseline = Object.values(arbBaseline).reduce((a, b) => a + b, 0);
+const arbRegressions = [];
+for (const [file, n] of Object.entries(arbCounts)) {
+  const base = arbBaseline[file] ?? 0;
+  if (n > base) arbRegressions.push(`${file}: ${base} → ${n} (+${n - base})${arbBaseline[file] === undefined ? ' (was clean/new)' : ''}`);
+}
+console.log(`color-ratchet: ${arbTotal} off-whitelist arbitrary sizes in ${Object.keys(arbCounts).length} files (baseline ${arbTotalBaseline}).`);
+if (arbRegressions.length) {
+  console.error('color-ratchet: 🔴 arbitrary sizes INCREASED — 白名单：宽 760/480 · 高 85vh/50vh · 字号 11/12/14 · h-[var(--control-h)]；特例行需注 /* exception: 原因 */：');
+  for (const r of arbRegressions) console.error('  ' + r);
+  process.exit(1);
+}
+
 console.log('color-ratchet: ✓ no file exceeds its baseline.');
