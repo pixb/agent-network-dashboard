@@ -107,6 +107,7 @@ function Details({ scene, body, onPick, snapshots }: {
 export default function LegionOrg3DPage() {
   const { networkId, ready: networkReady } = useNetworkId();
   const galaxy = useRef<OrgGalaxyHandle>(null);
+  const details = useRef<HTMLElement>(null);
   const [selection, setSelection] = useState<{ network: string; id: string } | null>(null);
   const [statusFilter, setStatusFilter] = useState<OrgStatus | null>(null);
   const [query, setQuery] = useState('');
@@ -170,10 +171,15 @@ export default function LegionOrg3DPage() {
       {statusError && <p role="alert" className="mb-2 text-xs text-[var(--warning)]">{statusError.status === 401 ? '会话已过期，Agent 状态无法更新。' : 'Agent 状态读取失败，颜色显示为未上报。'}
         <button type="button" className={control} onClick={() => { void nodes.mutate(); void status.mutate(); }}>重试状态</button></p>}
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <button type="button" aria-controls="org-details" className={`${control} justify-self-start border border-[var(--border)] lg:hidden`}
+          onClick={() => {
+            details.current?.focus({ preventScroll: true });
+            details.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+          }}>查看部门详情</button>
         <div className="h-[72dvh] min-h-105 lg:h-[calc(100dvh-150px)]">
           <OrgGalaxy key={networkId} handleRef={galaxy} scene={scene} selected={selected} onSelect={select} statusFilter={statusFilter} onStatusFilter={setStatusFilter} />
         </div>
-        <aside className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-3 lg:max-h-[calc(100dvh-140px)] lg:overflow-auto">
+        <aside id="org-details" aria-label="组织详情" ref={details} tabIndex={-1} className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-3 lg:max-h-[calc(100dvh-140px)] lg:overflow-auto">
           {selected && <button type="button" onClick={() => select(null)} className={`${control} -ml-2 mb-1 text-[var(--fg-muted)]`} data-testid="org3d-clear">← 返回概览</button>}
           <Details scene={scene} body={selected} onPick={pick} snapshots={snapshots} />
         </aside>

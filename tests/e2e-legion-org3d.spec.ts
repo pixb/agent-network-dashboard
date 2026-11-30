@@ -86,6 +86,19 @@ test('renders the whole org with every department and person label readable', as
   expect(box!.height).toBeLessThan(900);
 });
 
+for (const [width, height] of [[390, 844], [320, 568]]) {
+  test(`details shortcut clears the mobile navigation at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await page.getByRole('button', { name: '查看部门详情' }).click();
+    const heading = page.getByTestId('org3d-details').getByRole('heading', { level: 2 });
+    await expect.poll(() => heading.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight && [r.top + 1, r.bottom - 1].every(y => el.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+    })).toBe(true);
+  });
+}
+
 test('details, search focus, hover tooltip and status filter', async ({ page }) => {
   const canvas = await open(page);
   await page.getByTestId('org3d-details').getByRole('button', { name: /^OODA/ }).click();
