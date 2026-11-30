@@ -6,6 +6,11 @@ Format: chronological release notes; each entry lists what *changed for a user* 
 
 ---
 
+## 0.6.4-preview.664 — 2026-11-30
+
+- 聊天消息页修复 15 秒轮询期间阅读历史消息自动跳回底部的问题，滚动容器收口在消息区内（`#448` / `#468`）。
+- 统一 `/node`、`/nodes`、`/legion/3d`、`/legion/org`、`/tasks` 在壳内视口定高，消除桌面与窄屏下的外层多余滚动条与双向溢出。
+
 ## 0.6.4-preview.663 — 2026-11-25
 
 - Agent 列表与聊天顶栏展示节点的职责介绍/个性签名（`nodes.description`），便于快速区分各节点分工；未填写时不占位。
