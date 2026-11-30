@@ -212,6 +212,7 @@ const INTRO2_FREEZE = (() => {
   return Number.isFinite(n) && n >= 0 && n <= 1 ? n : null;
 })();
 
+import { fillRemainingHeight, getMainScroll } from '../../lib/main-scroll';
 
 /**
  * 此刻是否要求「减少动效」。
@@ -1277,47 +1278,23 @@ export default function Legion3DPage() {
     const el = wrapRef.current;
     if (!el) return;
     const fit = () => {
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      const padB = parseFloat(getComputedStyle(el.parentElement ?? document.body).paddingBottom) || 0;
-      // `.589`：原来这里是 Math.max(480, …)。320×568 上「视口 − 横幅57 − 让位80 = 431」，
-      // 480 的地板把舞台顶回 480 ⇒ 文档 = 57+480+80 = 617 > 568，多滚 49px。
-      // 地板的意义只是"别小到没法看"，240 足够；剩余空间才是真值。
-      // `.601`：同一类问题在更矮的横屏上又出现一次 —— 844×330 时剩余空间只有 219，
-      // 240 的地板把舞台顶回 240 ⇒ 文档 = 31+240+80 = 351 ⇒ 多滚 21px。
-      // 结论：地板不能高于剩余空间。改为"剩余空间为准，只留 120 的兜底"。
-      setStageHeight(Math.max(120, Math.round(window.innerHeight - top - padB)));
+      setStageHeight(fillRemainingHeight(el, 120));
     };
     // 首帧时 HealthBanner / 侧栏可能还没定高，直接读 top 会读到 0；
     // 放到下一帧再量，并补一次 300ms 后的校正（字体/横幅落位）。
     const raf = requestAnimationFrame(fit);
     const t = setTimeout(fit, 300);
-    // `.495`：顶部 HealthBanner 是异步数据，可能**晚于**这一次量测才插进 DOM，
-    // 于是舞台按「没有横幅」的高度算完就再也不会重算 —— 实测桌面溢出 31px（docScrollH 1031 > 1000），
-    // 窄屏溢出 57px。这里在挂载后的前 5 秒监听 body 结构变化，一有变化就重量一次：
-    // 高度必须是「剩余空间」的派生值，而不是某个时刻的快照（与 tier/字体同族）。
-    // 观察必须带 subtree: `.495` 用了 subtree:false，结果横幅插在更深的容器里根本没被看到，
-    // 溢出原封不动（桌面仍 1031 > 1000，实测）。这里带 subtree 并用 rAF 合并回调，
-    // 加一路 3 秒内每 500ms 的兜底量测：横幅是异步数据，宁可多量几次，也不要猜。
-    let mo: MutationObserver | null = null;
-    let moRaf = 0;
-    const scheduleFit = () => {
-      if (moRaf) return;
-      moRaf = requestAnimationFrame(() => { moRaf = 0; fit(); });
-    };
-    if (typeof MutationObserver !== 'undefined') {
-      mo = new MutationObserver(scheduleFit);
-      mo.observe(document.body, { childList: true, subtree: true });
-      setTimeout(() => { mo?.disconnect(); mo = null; }, 5000);
-    }
-    const poll = [500, 1000, 1500, 2000, 2500, 3000].map(ms => setTimeout(fit, ms));
+    // 横幅（Health/Update）挂载、折叠、被关掉都会改变舞台上方占用：
+    // 直接观察外壳的滚动容器，它的高度就是这些变化的直接函数。
+    const ro = new ResizeObserver(fit);
+    const scrollHost = el.closest('[data-testid="app-main-scroll"]') ?? getMainScroll();
+    if (scrollHost) ro.observe(scrollHost);
     window.addEventListener('resize', fit);
     window.addEventListener('orientationchange', fit);
     return () => {
       cancelAnimationFrame(raf);
+      ro.disconnect();
       clearTimeout(t);
-      if (moRaf) cancelAnimationFrame(moRaf);
-      poll.forEach(clearTimeout);
-      mo?.disconnect();
       window.removeEventListener('resize', fit);
       window.removeEventListener('orientationchange', fit);
     };
