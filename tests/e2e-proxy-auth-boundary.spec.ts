@@ -42,6 +42,7 @@ const CASES: Array<{ path: string; label: string }> = [
   { path: '/logs',     label: '/logs page' },
   { path: '/settings', label: '/settings index' },
   { path: '/admin',    label: '/admin page' },
+  { path: '/token-usage', label: '/token-usage page' },
 
   // Dynamic-child variants — one representative alias per, to prove
   // the `/:path*` glob catches typical values (unicode alias, hex id,

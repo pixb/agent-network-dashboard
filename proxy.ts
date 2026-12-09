@@ -69,5 +69,6 @@ export const config = {
     '/settings', '/settings/:path*',
     '/admin',
     '/scheduled-tasks',
+    '/token-usage',
   ],
 };
