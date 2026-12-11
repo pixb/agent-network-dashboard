@@ -213,7 +213,6 @@ const INTRO2_FREEZE = (() => {
   return Number.isFinite(n) && n >= 0 && n <= 1 ? n : null;
 })();
 
-
 /**
  * 此刻是否要求「减少动效」。
  * 直接读 matchMedia（不用 state）：state 首帧默认 false，会把动画闪一下才开始尊重。
@@ -1278,11 +1277,6 @@ export default function Legion3DPage() {
     const el = wrapRef.current;
     if (!el) return;
     const fit = () => {
-      // 容器可见底边 − 舞台顶边（减去滚动容器的底部留白）。旧写法用
-      // rect.top + window.scrollY：AppShell 定高后文档不再滚动，window.scrollY
-      // 永远是 0，公式失去滚动不变性 → 滚动把舞台撑高 → 自激增长。
-      // 地板沿用上游 `.589`/`.601` 的 120（不是 480）：矮屏（320×568 / 844×330）
-      // 上 480/240 的地板会把舞台顶回地板之上、反而多滚，"剩余空间为准"才对。
       setStageHeight(fillRemainingHeight(el, 120));
     };
     // 首帧时 HealthBanner / 侧栏可能还没定高，直接读 top 会读到 0；
@@ -1294,30 +1288,12 @@ export default function Legion3DPage() {
     const ro = new ResizeObserver(fit);
     const scrollHost = el.closest('[data-testid="app-main-scroll"]') ?? getMainScroll();
     if (scrollHost) ro.observe(scrollHost);
-    // 上游 `.495` 的兜底：横幅可能**晚于**首帧才异步插入 DOM，滚动容器尺寸
-    // 未必随之变化（插入点更深时），所以前 5 秒再带 subtree 监听 body 结构 +
-    // 每 500ms 的兜底量测。两条路并存，宁可多量几次，也不要漏掉一次横幅落位。
-    let mo: MutationObserver | null = null;
-    let moRaf = 0;
-    const scheduleFit = () => {
-      if (moRaf) return;
-      moRaf = requestAnimationFrame(() => { moRaf = 0; fit(); });
-    };
-    if (typeof MutationObserver !== 'undefined') {
-      mo = new MutationObserver(scheduleFit);
-      mo.observe(document.body, { childList: true, subtree: true });
-      setTimeout(() => { mo?.disconnect(); mo = null; }, 5000);
-    }
-    const poll = [500, 1000, 1500, 2000, 2500, 3000].map(ms => setTimeout(fit, ms));
     window.addEventListener('resize', fit);
     window.addEventListener('orientationchange', fit);
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
       clearTimeout(t);
-      if (moRaf) cancelAnimationFrame(moRaf);
-      poll.forEach(clearTimeout);
-      mo?.disconnect();
       window.removeEventListener('resize', fit);
       window.removeEventListener('orientationchange', fit);
     };
@@ -4901,6 +4877,7 @@ export default function Legion3DPage() {
         >
           平台视角
         </Link>
+        <Link href="/legion/org" data-testid="legion-3d-org" className="flex min-h-11 items-center justify-center rounded-lg px-2.5 py-1.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--hover-tint)] sm:min-h-0">组织 3D</Link>
         <p className="col-span-3 px-2 py-1 text-[11px] text-[var(--fg-muted)] min-[1600px]:hidden">净屏后轻点画布恢复，也可按 Esc。</p>
         </div>
         <Link
@@ -5131,7 +5108,7 @@ export default function Legion3DPage() {
 
       {/* 大网络提示：节点多时给一条可关掉的建议，不挡图 */}
       {!hintDismissed && layout.nodes.length > 120 && (
-        <div className={`pointer-events-auto absolute bottom-16 left-1/2 max-w-[94vw] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg bg-[var(--bg-secondary)]/92 px-3 py-0 text-[11px] sm:py-1 text-[var(--fg-muted)] backdrop-blur sm:bottom-24 ${selectedNode || cleanView ? 'hidden' : 'hidden sm:flex'} [@media(max-height:420px)]:hidden`} data-testid="legion-3d-scale-hint">
+        <div className={`pointer-events-none absolute bottom-16 left-1/2 max-w-[94vw] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg bg-[var(--bg-secondary)]/92 px-3 py-0 text-[11px] sm:py-1 text-[var(--fg-muted)] backdrop-blur sm:bottom-24 ${selectedNode || cleanView ? 'hidden' : 'hidden sm:flex'} [@media(max-height:420px)]:hidden`} data-testid="legion-3d-scale-hint">
           <span>规模较大 · {layout.nodes.length} 节点 · 试试搜索或部门聚焦</span>
           <button
             type="button"
@@ -5140,7 +5117,7 @@ export default function Legion3DPage() {
               try { sessionStorage.setItem('legion3d-hint-dismissed', '1'); } catch {}
             }}
             aria-label="关闭提示"
-            className="shrink-0 rounded px-1 text-[var(--fg-dim)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)] relative before:absolute before:inset-y-[-10px] before:inset-x-[-8px] before:content-['']"
+            className="pointer-events-auto shrink-0 rounded px-1 text-[var(--fg-dim)] hover:bg-[var(--hover-tint)] hover:text-[var(--fg)] relative before:absolute before:inset-y-[-10px] before:inset-x-[-8px] before:content-['']"
           >
             ✕
           </button>

@@ -49,7 +49,9 @@ export function fillRemainingHeight(el: HTMLElement, min = 240): number {
     // fill must stop above it, not behind the fixed tab bar.
     bottom -= parseFloat(getComputedStyle(container).paddingBottom) || 0;
   }
-  return Math.max(min, Math.round(bottom - elTop));
+  // Use the element's unscrolled position inside the host. A banner resize
+  // while the reader is scrolled must not grow the page by that scroll offset.
+  return Math.max(min, Math.round(bottom - elTop - (container?.scrollTop ?? window.scrollY)));
 }
 
 /**

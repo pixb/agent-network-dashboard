@@ -24,27 +24,25 @@ const NO_SHELL_PATHS = ['/login'];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const mainScrollRef = useRef<HTMLDivElement | null>(null);
-
-  // The content wrapper is the scroll container (see height-chain note below),
-  // so it persists across route changes and must be rewound manually — the
-  // document scroll reset the browser used to give us for free.
-  useEffect(() => {
-    mainScrollRef.current?.scrollTo({ top: 0 });
-  }, [pathname]);
 
   // 小控件圆角（item=8）：客户端按渲染高度定义，CSS 选不到，只能在挂载后量一次。
   useRadiusTier();
   // 命令面板：idle 后挂载；若用户在这之前就按了 ⌘K / Ctrl+K，立刻挂载（行为不变）。
   const idle = useIdle(2000);
   const [paletteForced, setPaletteForced] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') setPaletteForced(true);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (NO_SHELL_PATHS.includes(pathname)) return;
+        e.preventDefault();
+        setPaletteForced(true);
+        setPaletteOpen(v => !v);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [pathname]);
 
   // `.556`：把内容区「底部让位」镜像成 --shell-bottom-pad（移动 80 / 桌面 0）。
   // 只写变量，不改变任何布局；页面根用它把 100dvh 扣干净，移动端一屏页就不会多滚 80px。
@@ -62,6 +60,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // The content wrapper is the scroll container (see height-chain note below),
+  // so it persists across route changes and must be rewound manually — the
+  // document scroll reset the browser used to give us for free.
+  useEffect(() => {
+    contentRef.current?.scrollTo({ top: 0 });
+  }, [pathname]);
 
   if (NO_SHELL_PATHS.includes(pathname)) {
     return <>{children}</>;
@@ -102,14 +107,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <HealthBanner />
         <UpdateBanner />
-        <div
-          ref={(el) => { mainScrollRef.current = el; contentRef.current = el; }}
-          data-testid="app-main-scroll"
-          className="flex-1 min-h-0 min-w-0 max-w-full overflow-y-auto overflow-x-hidden pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0"
-        >{children}</div>
+        <div ref={contentRef} data-testid="app-main-scroll" className="flex-1 min-h-0 min-w-0 max-w-full overflow-y-auto overflow-x-hidden pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">{children}</div>
       </main>
       <MobileNav />
-      {(idle || paletteForced) && <CommandPalette />}
+      {(idle || paletteForced) && <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} />}
       <HelpOverlay />
       <ServersDrawer />
     </div>

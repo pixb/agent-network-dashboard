@@ -62,6 +62,7 @@ const NAV_ITEMS = [
   // 军团拓扑（2D `/legion` + 3D `/legion/3d`）。作者 通信Dash欧；此处只补导航入口。
   { href: '/legion', label: '军团', icon: 'M12 3l7 4v6c0 4-3 6.5-7 8-4-1.5-7-4-7-8V7l7-4zM12 8v5m0 0l3 2m-3-2l-3 2' },
   { href: '/versions', label: '版本', icon: 'M7 7h10M7 12h10M7 17h6' },
+  { href: '/token-usage', label: 'Token 盘点', icon: 'M3 17l5-5 4 3 6-7 3 2M3 20h18' },
   { href: '/changelog', label: '变更记录', icon: 'M6 4h9l4 4v12H6zM15 4v4h4' },
   { href: '/', label: '概览', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
   { href: '/scheduled-tasks', label: '定时任务', icon: 'M12 6v6l4 2m5-2a9 9 0 11-18 0 9 9 0 0118 0z' },
