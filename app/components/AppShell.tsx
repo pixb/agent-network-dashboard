@@ -24,6 +24,7 @@ const NO_SHELL_PATHS = ['/login'];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+
   // 小控件圆角（item=8）：客户端按渲染高度定义，CSS 选不到，只能在挂载后量一次。
   useRadiusTier();
   // 命令面板：idle 后挂载；若用户在这之前就按了 ⌘K / Ctrl+K，立刻挂载（行为不变）。

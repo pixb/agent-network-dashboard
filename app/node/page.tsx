@@ -8,9 +8,9 @@ import { TaskChatPanel } from '../components/TaskChatPanel';
 import { timeAgo } from '../components/utils';
 import { NodeDetailHeader } from '../components/NodeDetailHeader';
 import { useChatUnread, badgeLabel } from '../lib/chat-unread';
+import { useFillViewportHeight } from '../lib/main-scroll';
 import { useT } from '../lib/ui-lang';
 import { formatHubTime } from '../lib/time';
-import { useFillViewportHeight } from '../lib/main-scroll';
 
 interface SessionDetail {
   resume_id: string;

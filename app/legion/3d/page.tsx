@@ -36,6 +36,7 @@ import { EXPORT_FPS, LOOP_DURATION_MS, containRect, exportDimensions, loopProgre
 import { EmptyState } from '../../components/EmptyState';
 import { getAvatarUrl } from '../../lib/avatars';
 import { LegionChat } from '../LegionChat';
+import { fillRemainingHeight, getMainScroll } from '../../lib/main-scroll';
 import { buildDemoData } from './demo-data';
 
 // 镜头参数（2026-11-14 校准，改之前先读完这段，别把注释当唯一依据）：
@@ -211,8 +212,6 @@ const INTRO2_FREEZE = (() => {
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0 && n <= 1 ? n : null;
 })();
-
-import { fillRemainingHeight, getMainScroll } from '../../lib/main-scroll';
 
 /**
  * 此刻是否要求「减少动效」。
